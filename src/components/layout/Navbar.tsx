@@ -20,6 +20,23 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { notificationApi, AppNotification } from '../../api/notificationApi';
+import axiosClient from '../../api/axiosClient';
+
+const isImageAttachment = (url?: string): boolean => {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('/uploads/') ||
+    lower.includes('/image/upload/') ||
+    /\.(jpg|jpeg|png|webp)(\?|$)/i.test(lower)
+  );
+};
+
+const resolveUploadRequestUrl = (url: string): string => {
+  const apiBase = axiosClient.defaults.baseURL || 'http://localhost:8080/api';
+  const serverOrigin = apiBase.replace(/\/api\/?$/, '');
+  return url.startsWith('/') ? `${serverOrigin}${url}` : url;
+};
 
 export const Navbar: React.FC = () => {
   const { user, role, logout } = useAuth();
@@ -31,6 +48,7 @@ export const Navbar: React.FC = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [selectedNotification, setSelectedNotification] = useState<AppNotification | null>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const PAGE_SIZE = 5;
 
@@ -119,11 +137,52 @@ export const Navbar: React.FC = () => {
     navigate(actionUrl);
   };
 
+  // Tải ảnh đính kèm nội bộ (/uploads/...) bằng JWT nếu cần
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    const rawUrl = selectedNotification?.attachmentUrl;
+    setPreviewBlobUrl(null);
+    if (!rawUrl || !isImageAttachment(rawUrl)) return;
+
+    if (rawUrl.startsWith('/uploads/')) {
+      axiosClient
+        .get(resolveUploadRequestUrl(rawUrl), { responseType: 'blob' })
+        .then((res) => {
+          if (!active) return;
+          objectUrl = URL.createObjectURL(res.data);
+          setPreviewBlobUrl(objectUrl);
+        })
+        .catch(() => {
+          // bỏ qua nếu không tải được ảnh
+        });
+    }
+
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [selectedNotification]);
+
   // Mở tệp đính kèm
-  const handleOpenAttachment = (url?: string, name?: string) => {
+  const handleOpenAttachment = async (url?: string, name?: string) => {
     if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:') || url.startsWith('data:'))) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
+    }
+
+    if (url && url.startsWith('/uploads/')) {
+      try {
+        const res = await axiosClient.get(resolveUploadRequestUrl(url), { responseType: 'blob' });
+        const blobUrl = URL.createObjectURL(res.data);
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+        return;
+      } catch {
+        // fallback bên dưới
+      }
     }
 
     const fallbackContent = `Tài liệu thông báo: ${name || 'Đính kèm'}\nĐơn vị ban hành: KidPro Mầm Non\nThời gian: ${new Date().toLocaleString('vi-VN')}\nTrạng thái: Đã kiểm duyệt an toàn.`;
@@ -466,11 +525,34 @@ export const Navbar: React.FC = () => {
                 {selectedNotification.body}
               </div>
 
-              {selectedNotification.attachmentName && (
+              {selectedNotification.attachmentUrl && isImageAttachment(selectedNotification.attachmentUrl) && (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-emerald-900">
+                    {selectedNotification.attachmentName || 'Ảnh xác nhận điểm danh / người đón'}
+                  </p>
+                  {(previewBlobUrl ||
+                    selectedNotification.attachmentUrl.startsWith('http://') ||
+                    selectedNotification.attachmentUrl.startsWith('https://')) && (
+                    <img
+                      src={previewBlobUrl || selectedNotification.attachmentUrl}
+                      alt={selectedNotification.attachmentName || 'Ảnh xác nhận'}
+                      onClick={() =>
+                        handleOpenAttachment(
+                          selectedNotification.attachmentUrl,
+                          selectedNotification.attachmentName
+                        )
+                      }
+                      className="w-full max-h-64 object-cover rounded-xl border border-emerald-100 cursor-pointer"
+                    />
+                  )}
+                </div>
+              )}
+
+              {(selectedNotification.attachmentName || selectedNotification.attachmentUrl) && (
                 <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-2xl flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2 text-emerald-900 font-semibold truncate">
                     <Paperclip className="w-4 h-4 shrink-0 text-[#275A4E]" />
-                    <span className="truncate">{selectedNotification.attachmentName}</span>
+                    <span className="truncate">{selectedNotification.attachmentName || 'Tệp đính kèm'}</span>
                   </div>
                   <button
                     type="button"
