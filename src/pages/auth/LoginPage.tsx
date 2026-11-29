@@ -6,7 +6,7 @@ import { authApi } from '../../api/authApi';
 import { ShieldCheck, LogIn, AlertCircle, KeyRound, Mail, X, CheckCircle2, Loader2 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
-  const { loginWithGoogle, loginWithPassword, user, role } = useAuth();
+  const { loginWithPassword, user, role } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -28,19 +28,7 @@ export const LoginPage: React.FC = () => {
     }
   }, [user, role, navigate]);
 
-  // 1. Đăng nhập qua Google OAuth
-  const handleGoogleLogin = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      await loginWithGoogle();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Lỗi khi đăng nhập bằng Google');
-      setIsLoading(false);
-    }
-  };
-
-  // 2. Đăng nhập Email / Mật khẩu
+  // 1. Đăng nhập Email / Mật khẩu
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) {
@@ -61,25 +49,7 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  // Đăng nhập nhanh 1 chạm cho tài khoản thử nghiệm
-  const handleQuickLogin = async (demoEmail: string, demoPass: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      await loginWithPassword(demoEmail, demoPass);
-      const savedRole = localStorage.getItem('userRole');
-      const cleanRole = normalizeRole(savedRole);
-      navigate(getRoleHomePath(cleanRole), { replace: true });
-    } catch (err: any) {
-      setErrorMsg(typeof err === 'string' ? err : (err?.message || 'Sai thông tin đăng nhập'));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // 3. Mở Modal Quên mật khẩu
+  // 2. Mở Modal Quên mật khẩu
   const openForgotPasswordModal = () => {
     setForgotEmail(email.trim());
     setForgotSuccessMsg('');
@@ -132,44 +102,6 @@ export const LoginPage: React.FC = () => {
         )}
 
         <div className="space-y-4">
-          {/* Nút Đăng nhập Google OAuth */}
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={isLoading}
-            className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white py-3 px-4 text-sm font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition active:scale-98 cursor-pointer disabled:opacity-50"
-          >
-            <svg className="h-5 w-5" viewBox="0 0 24 24">
-              <path
-                fill="#4285F4"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-              />
-            </svg>
-            <span>Đăng nhập với Google (Gmail)</span>
-          </button>
-
-          {/* Đường ngăn cách */}
-          <div className="relative my-4 flex items-center justify-center">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200"></div>
-            </div>
-            <span className="relative bg-white px-3 text-xs font-medium text-slate-400">
-              hoặc đăng nhập bằng tài khoản
-            </span>
-          </div>
-
           {/* Form Đăng nhập Email / Password */}
           <form onSubmit={handleEmailLogin} className="space-y-4">
             <div>
@@ -218,95 +150,6 @@ export const LoginPage: React.FC = () => {
               <span>{isLoading ? 'Đang xác thực...' : 'Đăng nhập hệ thống'}</span>
             </button>
           </form>
-
-          {/* Tài khoản thử nghiệm nhanh (Demo Fast Login) */}
-          <div className="pt-2">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="h-px bg-slate-200 flex-1"></div>
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                Tài khoản chạy thử nhanh (1 chạm)
-              </span>
-              <div className="h-px bg-slate-200 flex-1"></div>
-            </div>
-
-            {/* Thẻ Phụ Huynh Học Sinh nổi bật */}
-            <div className="mb-2">
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin('nguyenvanhung.b1@kidpro.test', '123456')}
-                className="w-full flex items-center gap-3 rounded-2xl border-2 border-emerald-300 bg-emerald-50/90 p-2.5 text-left hover:bg-emerald-100 hover:border-emerald-400 transition cursor-pointer shadow-xs disabled:opacity-50"
-              >
-                <div className="w-9 h-9 rounded-xl bg-[#275A4E] text-white flex items-center justify-center text-lg shrink-0">
-                  👨‍👩‍👧
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-extrabold text-emerald-950">Phụ Huynh Học Sinh</p>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-200/80 font-bold text-emerald-900">Bé Bảo (Lớp Chồi B1)</span>
-                  </div>
-                  <p className="text-[11px] text-emerald-700 truncate mt-0.5">nguyenvanhung.b1@kidpro.test • MK: 123456</p>
-                </div>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin('giaovien@kidpro.edu.vn', 'password123')}
-                className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/70 p-2 text-left hover:bg-teal-100/80 transition cursor-pointer disabled:opacity-50"
-              >
-                <span className="text-base">👩‍🏫</span>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-teal-950 truncate">Giáo Viên</p>
-                  <p className="text-[10px] text-teal-700 truncate">giaovien@kidpro.edu.vn</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin('hieutruong@kidpro.edu.vn', 'password123')}
-                className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2 text-left hover:bg-emerald-100/80 transition cursor-pointer disabled:opacity-50"
-              >
-                <span className="text-base">🏫</span>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-emerald-950 truncate">Ban Giám Hiệu</p>
-                  <p className="text-[10px] text-emerald-700 truncate">hieutruong@kidpro.edu.vn</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin('bep@kidpro.edu.vn', 'password123')}
-                className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50/70 p-2 text-left hover:bg-orange-100/80 transition cursor-pointer disabled:opacity-50"
-              >
-                <span className="text-base">🍳</span>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-orange-950 truncate">Bộ phận Bếp</p>
-                  <p className="text-[10px] text-orange-700 truncate">bep@kidpro.edu.vn</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleQuickLogin('ketoan@kidpro.edu.vn', 'password123')}
-                className="flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-2 text-left hover:bg-blue-100/80 transition cursor-pointer disabled:opacity-50"
-              >
-                <span className="text-base">💵</span>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-blue-950 truncate">Kế Toán</p>
-                  <p className="text-[10px] text-blue-700 truncate">ketoan@kidpro.edu.vn</p>
-                </div>
-              </button>
-            </div>
-            <p className="text-[10px] text-center text-slate-400 mt-2">
-              Mật khẩu mặc định: <span className="font-semibold text-slate-600">password123</span> (Phụ huynh: <span className="font-semibold text-slate-600">123456</span>)
-            </p>
-          </div>
         </div>
 
         {/* Footer */}
