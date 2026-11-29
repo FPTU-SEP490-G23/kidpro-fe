@@ -23,6 +23,7 @@ import { academicApi } from '../../../api/academicApi';
 import { supabase } from '../../../config/supabase';
 import { Student, ClassEntity } from '../../../types/classroom.types';
 import { FaceLog } from '../../../types/attendance.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 // Web Audio API Synthesizer Chime
 const playChimeSound = () => {
@@ -249,7 +250,7 @@ export const GateAiAttendanceTab: React.FC = () => {
         await supabase.from('attendances').insert([
           {
             student_id: data.studentId,
-            date: new Date().toISOString().split('T')[0],
+            date: toLocalDateStr(),
             status: 'PRESENT',
             check_in_time: data.capturedAt
           }

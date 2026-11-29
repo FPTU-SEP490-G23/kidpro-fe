@@ -40,6 +40,7 @@ import {
   GuardianInfo,
 } from '../../../types/student.types';
 import { GradeLevel, ClassSummary } from '../../../types/classAffairs.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 // =========================================================================
 // Hằng số nhãn & màu sắc
@@ -143,6 +144,41 @@ function suggestGradeFromAge(months: number): GradeLevel | undefined {
   return undefined;
 }
 
+/**
+ * Khoảng tuổi (tháng) được nhận vào từng khối lớp.
+ * Đồng bộ với BE: StudentPlacementServiceImpl.isAgeEligibleForGradeLevel (mỗi khối 1 năm tuổi, dung sai ±2 tháng).
+ */
+const GRADE_AGE_RANGES: Record<GradeLevel, { min: number; max: number }> = {
+  INFANT: { min: 10, max: 26 },
+  TODDLER: { min: 22, max: 38 },
+  NURSERY: { min: 34, max: 50 },
+  KINDERGARTEN: { min: 46, max: 62 },
+  PRE_K: { min: 58, max: 75 },
+};
+
+const GRADE_ALIASES: Record<string, GradeLevel> = {
+  nhu: 'INFANT',
+  hat: 'TODDLER',
+  mam: 'NURSERY',
+  choi: 'KINDERGARTEN',
+  la: 'PRE_K',
+};
+
+function normalizeGradeLevel(grade: any): GradeLevel | undefined {
+  if (!grade) return undefined;
+  const key = String(grade);
+  if (key in GRADE_AGE_RANGES) return key as GradeLevel;
+  return GRADE_ALIASES[key.toLowerCase()];
+}
+
+/** Trẻ có đủ/đúng độ tuổi để vào lớp thuộc khối này không. Khối không xác định thì không chặn. */
+function isAgeEligibleForGrade(months: number, grade: any): boolean {
+  const g = normalizeGradeLevel(grade);
+  if (!g) return true;
+  const range = GRADE_AGE_RANGES[g];
+  return months >= range.min && months <= range.max;
+}
+
 export const StudentAdmissionTab: React.FC = () => {
   const queryClient = useQueryClient();
   const { success, error } = useToast();
@@ -231,7 +267,7 @@ export const StudentAdmissionTab: React.FC = () => {
     gender: 'MALE',
     ethnicity: 'Kinh',
     address: '',
-    admissionDate: new Date().toISOString().split('T')[0],
+    admissionDate: toLocalDateStr(),
     gradeLevel: 'TODDLER',
     classId: '',
     academicYearId: '',
@@ -312,7 +348,10 @@ export const StudentAdmissionTab: React.FC = () => {
     onError: (err: any) => {
       const code = err?.response?.data?.code;
       const msg = err?.response?.data?.message || err?.message;
-      if (code === 'MSG-018' || msg?.includes('MSG-018') || msg?.includes('12') || msg?.includes('72')) {
+      if (msg?.includes('khối lớp')) {
+        // MSG-018: tuổi không phù hợp khối của lớp được chọn — giữ nguyên thông báo chi tiết từ BE
+        error(msg);
+      } else if (code === 'MSG-018' || msg?.includes('MSG-018') || msg?.includes('12') || msg?.includes('72')) {
         error('Độ tuổi của trẻ không thuộc phạm vi tiếp nhận mầm non (từ 12 đến 72 tháng tuổi).');
       } else {
         error(msg || 'Lỗi khi tiếp nhận tạo mới hồ sơ học sinh.');
@@ -333,7 +372,9 @@ export const StudentAdmissionTab: React.FC = () => {
     onError: (err: any) => {
       const code = err?.response?.data?.code;
       const msg = err?.response?.data?.message || err?.message;
-      if (code === 'MSG-018' || msg?.includes('MSG-018')) {
+      if (msg?.includes('khối lớp')) {
+        error(msg);
+      } else if (code === 'MSG-018' || msg?.includes('MSG-018')) {
         error('Độ tuổi của trẻ không thuộc phạm vi tiếp nhận mầm non (từ 12 đến 72 tháng tuổi).');
       } else {
         error(msg || 'Lỗi khi cập nhật hồ sơ học sinh.');
@@ -349,7 +390,7 @@ export const StudentAdmissionTab: React.FC = () => {
     setCreateForm({
       ...defaultCreateForm,
       academicYearId: activeYearId,
-      admissionDate: new Date().toISOString().split('T')[0],
+      admissionDate: toLocalDateStr(),
     });
     setCreateStep(1);
     setIsCreateModalOpen(true);
@@ -449,6 +490,15 @@ export const StudentAdmissionTab: React.FC = () => {
 
   // Submit tạo mới
   const handleSubmitCreate = () => {
+    if (createForm.classId) {
+      const cls = allClasses.find((c) => c.id === createForm.classId);
+      if (cls && !isAgeEligibleForGrade(createAgeMonths, cls.gradeLevel)) {
+        error(
+          `Độ tuổi của trẻ (${createAgeMonths} tháng) không phù hợp với lớp ${cls.name} (Khối ${getGradeShortName(cls.gradeLevel)}). Vui lòng chọn lớp khác hoặc để trống.`
+        );
+        return;
+      }
+    }
     createStudentMutation.mutate(createForm);
   };
 
@@ -1304,13 +1354,29 @@ export const StudentAdmissionTab: React.FC = () => {
                             const curCount = (c as any).currentEnrollment ?? (c as any).currentCount ?? (c as any).studentCount ?? (c as any).currentStudents ?? 0;
                             const maxCap = c.maxCapacity ?? 30;
                             const gradeLabel = getGradeShortName(c.gradeLevel) || (c.gradeLevel ? String(c.gradeLevel) : 'Chung');
+                            const ageOk = isAgeEligibleForGrade(createAgeMonths, c.gradeLevel);
                             return (
-                              <option key={c.id} value={c.id}>
+                              <option key={c.id} value={c.id} disabled={!ageOk}>
                                 {c.name} (Khối: {gradeLabel}) (Sĩ số hiện tại: {curCount}/{maxCap})
+                                {!ageOk ? ' — Không phù hợp độ tuổi' : ''}
                               </option>
                             );
                           })}
                       </select>
+                      {(() => {
+                        const cls = allClasses.find((c) => c.id === createForm.classId);
+                        if (cls && !isAgeEligibleForGrade(createAgeMonths, cls.gradeLevel)) {
+                          return (
+                            <p className="text-[11px] text-rose-600 font-bold mt-1">
+                              Lớp {cls.name} không phù hợp với độ tuổi {createAgeMonths} tháng của trẻ. Vui lòng chọn lớp khác hoặc để trống.
+                            </p>
+                          );
+                        }
+                        return null;
+                      })()}
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Chỉ chọn được các lớp có khối phù hợp với độ tuổi của trẻ ({createAgeMonths} tháng tại ngày nhập học).
+                      </p>
                       <p className="text-[11px] text-slate-500 mt-1">
                         Nếu để trống, học sinh sẽ nhận trạng thái <strong>WAITING_PLACEMENT</strong> để Cán bộ Giáo vụ phân bổ lớp tập trung trong tính năng Xếp Trẻ Vào Lớp.
                       </p>

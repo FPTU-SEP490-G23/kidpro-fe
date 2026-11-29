@@ -26,6 +26,7 @@ import axiosClient from '../../../api/axiosClient';
 import { supabase } from '../../../config/supabase';
 import { AttendanceStatus, BatchAttendancePayload } from '../../../types/attendance.types';
 import { Student, ClassEntity } from '../../../types/classroom.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface StudentAttendanceState {
   studentId: string;
@@ -41,7 +42,7 @@ interface StudentAttendanceState {
 
 export const ManualAttendanceTab: React.FC = () => {
   const queryClient = useQueryClient();
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => toLocalDateStr(), []);
 
   // Form states
   const [selectedClassId, setSelectedClassId] = useState<string>('');

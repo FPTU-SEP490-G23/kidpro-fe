@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import parentApi from '../../../api/parentApi';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface ServiceRegistrationTabProps {
   studentId: string;
@@ -104,7 +105,7 @@ export const ServiceRegistrationTab: React.FC<ServiceRegistrationTabProps> = ({
   const [selectedBusStopId, setSelectedBusStopId] = useState<string>('');
   const [busPickupAddress, setBusPickupAddress] = useState<string>('');
   const [busPickupType, setBusPickupType] = useState<'ONE_WAY' | 'TWO_WAY'>('TWO_WAY');
-  const [busStartDate, setBusStartDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [busStartDate, setBusStartDate] = useState<string>(toLocalDateStr());
   const [busEndDate, setBusEndDate] = useState<string>('');
   const [busNote, setBusNote] = useState<string>('');
 
@@ -115,13 +116,13 @@ export const ServiceRegistrationTab: React.FC<ServiceRegistrationTabProps> = ({
   });
 
   // Form Ăn Sáng Bán Trú
-  const [mealStartDate, setMealStartDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [mealStartDate, setMealStartDate] = useState<string>(toLocalDateStr());
   const [mealEndDate, setMealEndDate] = useState<string>('');
   const [mealNotes, setMealNotes] = useState<string>('');
 
   // Form CLB Ngoại Khóa
   const [selectedClubId, setSelectedClubId] = useState<string>('');
-  const [clubStartDate, setClubStartDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [clubStartDate, setClubStartDate] = useState<string>(toLocalDateStr());
   const [clubEndDate, setClubEndDate] = useState<string>('');
   const [clubNote, setClubNote] = useState<string>('');
 

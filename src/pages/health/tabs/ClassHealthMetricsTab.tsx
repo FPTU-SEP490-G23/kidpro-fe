@@ -25,6 +25,7 @@ import {
   BatchHealthMetricsPayload,
 } from '../../../types/health.types';
 import { calculateBmi, getBmiStatus, getBmiBadge, formatDate } from '../../../utils/formatters';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface ClassHealthMetricsTabProps {
   initialClassId?: string;
@@ -68,7 +69,7 @@ export const ClassHealthMetricsTab: React.FC<ClassHealthMetricsTabProps> = ({
   const [selectedClassId, setSelectedClassId] = useState(initialClassId);
   const [measurementRound, setMeasurementRound] = useState<MeasurementPeriodType>('BEGINNING_YEAR');
   const [measurementDate, setMeasurementDate] = useState(
-    new Date().toISOString().split('T')[0]
+    toLocalDateStr()
   );
 
   // Growth Trend Chart Modal state
@@ -181,7 +182,7 @@ export const ClassHealthMetricsTab: React.FC<ClassHealthMetricsTabProps> = ({
     const payload: BatchHealthMetricsPayload = {
       classId: selectedClassId,
       measurementRound,
-      measurementDate: measurementDate || new Date().toISOString().split('T')[0],
+      measurementDate: measurementDate || toLocalDateStr(),
       records: data.records.map((r) => {
         const bmi = calculateBmi(Number(r.weightKg), Number(r.heightCm));
         const bmiStatus = getBmiStatus(bmi);

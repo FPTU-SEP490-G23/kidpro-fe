@@ -32,6 +32,7 @@ import {
   EquipmentRequisitionItem,
 } from '../../../types/classroom.types';
 import { useClassroomEquipment } from '../../../hooks/useClassroomEquipment';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 // System Messages
 const MSG_271 = 'Đã lưu biên bản kiểm kê thiết bị lớp học. Đã tạo phiếu yêu cầu cấp bù cho đồ dùng hỏng.';
@@ -48,7 +49,7 @@ export const ClassroomEquipmentTab: React.FC = () => {
   // Filters & Selected Class
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [inventoryDate, setInventoryDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    toLocalDateStr()
   );
   const [searchBarcodeKeyword, setSearchBarcodeKeyword] = useState<string>('');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');

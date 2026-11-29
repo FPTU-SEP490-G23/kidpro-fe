@@ -23,6 +23,7 @@ import {
   FoodSampleRetention,
   MealSessionType
 } from '../../../types/kitchen.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 const getDefaultRetentionDate = () => {
   const now = new Date();
@@ -32,7 +33,7 @@ const getDefaultRetentionDate = () => {
   } else if (day === 0) {
     now.setDate(now.getDate() - 2);
   }
-  return now.toISOString().split('T')[0];
+  return toLocalDateStr(now);
 };
 
 const getMondayOfWeek = (dStr: string) => {
@@ -40,7 +41,7 @@ const getMondayOfWeek = (dStr: string) => {
   const day = d.getDay();
   const diff = d.getDate() - day + (day === 0 ? -6 : 1);
   const monday = new Date(d.setDate(diff));
-  return monday.toISOString().split('T')[0];
+  return toLocalDateStr(monday);
 };
 
 const DAY_NAMES = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
@@ -83,7 +84,7 @@ export const FoodRetentionConsumptionTab: React.FC = () => {
   // ==========================================
   const [selectedMealSession, setSelectedMealSession] = useState<MealSessionType>('LUNCH');
   const [retentionDate, setRetentionDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    toLocalDateStr()
   );
   const [fridgeTemperature, setFridgeTemperature] = useState<number>(4.0); // Bắt buộc 2°C - 8°C
   const [samplesToSave, setSamplesToSave] = useState<{ dishName: string; weightGrams: number; sealCode: string }[]>([]);

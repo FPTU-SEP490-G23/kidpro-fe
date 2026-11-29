@@ -19,6 +19,7 @@ import {
 import { kitchenApi } from '../../../api/kitchenApi';
 import { studentAnalyticsApi } from '../../../api/studentAnalyticsApi';
 import { DayMenuPlan, WeeklyMenuPayload, WeeklyMenu } from '../../../types/kitchen.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 // Helper to compute Monday of any given date
 function getMonday(d: Date): Date {
@@ -29,7 +30,7 @@ function getMonday(d: Date): Date {
 }
 
 function formatDateISO(d: Date): string {
-  return d.toISOString().split('T')[0];
+  return toLocalDateStr(d);
 }
 
 function formatDayVn(date: Date): string {

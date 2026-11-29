@@ -22,6 +22,7 @@ import { healthApi } from '../../../api/healthApi';
 import { academicApi } from '../../../api/academicApi';
 import { ClassroomJournalPost } from '../../../types/health.types';
 import { ClassEntity, Student } from '../../../types/classroom.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 const INITIAL_JOURNAL_POSTS: ClassroomJournalPost[] = [];
 
@@ -298,7 +299,7 @@ export const ClassroomJournalTab: React.FC = () => {
       className: matchedClass?.name || 'Mầm 1',
       title: postTitle.trim(),
       content: postContent.trim(),
-      date: new Date().toISOString().split('T')[0],
+      date: toLocalDateStr(),
       photoUrl: mediaUrls[0],
       mediaUrls: mediaUrls,
       taggedStudentIds: isAllClassScope ? [] : selectedTaggedStudents,

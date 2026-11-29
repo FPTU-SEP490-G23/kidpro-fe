@@ -43,6 +43,7 @@ import {
   QuestionType,
   SurveyStatus,
 } from '../../../types/survey.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 const GRADE_LEVEL_OPTIONS = [
   { id: 'ALL', label: 'Phụ huynh toàn trường' },
@@ -122,8 +123,8 @@ export const SurveyManagementTab: React.FC = () => {
   };
 
   const handleOpenCreateModal = () => {
-    const today = new Date().toISOString().split('T')[0];
-    const nextMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const today = toLocalDateStr();
+    const nextMonth = toLocalDateStr(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
 
     setBuilderTitle('');
     setBuilderDescription('');

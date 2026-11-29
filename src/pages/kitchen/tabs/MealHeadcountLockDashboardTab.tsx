@@ -24,6 +24,7 @@ import {
   MealHeadcountSnapshot,
   AgeGroupType
 } from '../../../types/kitchen.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface MealHeadcountLockDashboardTabProps {
   selectedDate?: string;
@@ -38,7 +39,7 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
   const isBgh = role === 'BGH' || role === 'SYSTEM_ADMIN';
   const isKitchenOrBgh = isBgh || role === 'BEP';
 
-  const todayDateStr = new Date().toISOString().split('T')[0];
+  const todayDateStr = toLocalDateStr();
   const date = propDate || todayDateStr;
   const [filterAgeGroup, setFilterAgeGroup] = useState<string>('ALL');
   const [searchKeyword, setSearchKeyword] = useState<string>('');

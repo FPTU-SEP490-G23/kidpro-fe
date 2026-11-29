@@ -13,6 +13,7 @@ import { MealHeadcountLockDashboardTab } from './tabs/MealHeadcountLockDashboard
 import { AllergyDietaryManagementTab } from './tabs/AllergyDietaryManagementTab';
 import { WeeklyMenuPlanningTab } from './tabs/WeeklyMenuPlanningTab';
 import { FoodSafetyThreeStepInspectionTab } from './tabs/FoodSafetyThreeStepInspectionTab';
+import { toLocalDateStr } from '../../utils/dateUtils';
 
 export type KitchenTabKey = 'portions' | 'allergies' | 'menu' | 'three-step-inspection';
 
@@ -48,7 +49,7 @@ const TAB_META: Record<KitchenTabKey, TabMeta> = {
 export const KitchenPage: React.FC = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const todayDateStr = new Date().toISOString().split('T')[0];
+  const todayDateStr = toLocalDateStr();
   const [selectedDate] = useState<string>(todayDateStr);
   
   const resolveTab = (param: string | null): KitchenTabKey => {

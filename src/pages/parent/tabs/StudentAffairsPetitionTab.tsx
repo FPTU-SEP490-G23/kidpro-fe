@@ -26,6 +26,7 @@ import {
   CreatePetitionPayload,
 } from '../../../types/parent.types';
 import { formatDate } from '../../../utils/formatters';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface StudentAffairsPetitionTabProps {
   studentId: string;
@@ -96,7 +97,7 @@ export const StudentAffairsPetitionTab: React.FC<StudentAffairsPetitionTabProps>
   const [deliveryFormat, setDeliveryFormat] = useState<PetitionDeliveryFormat>('DIGITAL_PDF');
   
   // Mặc định ngày nhận kết quả là 2 ngày sau (đảm bảo SLA >= 24h)
-  const defaultTargetDate = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const defaultTargetDate = toLocalDateStr(new Date(Date.now() + 48 * 60 * 60 * 1000));
   const [targetDate, setTargetDate] = useState(defaultTargetDate);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [newChatInput, setNewChatInput] = useState('');

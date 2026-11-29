@@ -26,6 +26,7 @@ import {
   BiometricPurgeCertificate,
 } from '../types/parent.types';
 import { numberToVietnameseWords } from '../utils/formatters';
+import { toLocalDateStr } from '../utils/dateUtils';
 
 const safeExtractList = (resp: any): any[] => {
   if (!resp) return [];
@@ -482,7 +483,7 @@ export const parentApi = {
       const stuName = invoiceData?.studentName || 'Học sinh';
       const className = invoiceData?.className || 'Lớp học';
       const period = invoiceData?.billingPeriod || '';
-      const paidDate = invoiceData?.paidAt ? invoiceData.paidAt.split('T')[0] : new Date().toISOString().split('T')[0];
+      const paidDate = invoiceData?.paidAt ? invoiceData.paidAt.split('T')[0] : toLocalDateStr();
 
       const demoReceipt: ElectronicReceiptData = {
         id: `REC-${invoiceId}`,

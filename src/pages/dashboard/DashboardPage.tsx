@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   RefreshCw,
 } from 'lucide-react';
+import { toLocalDateStr } from '../../utils/dateUtils';
 
 export const DashboardPage: React.FC = () => {
   const { user, role } = useAuth();
@@ -41,7 +42,7 @@ export const DashboardPage: React.FC = () => {
   const loadDashboardStats = async () => {
     setIsLoading(true);
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = toLocalDateStr();
 
       // 1. Tổng số học sinh (academic.students & public)
       let studentCount: number | null = null;

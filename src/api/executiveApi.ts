@@ -4,6 +4,7 @@ import {
   UnresolvedSecurityAlert,
   ClassDailyHeadcountSummary,
 } from '../types/executiveDashboard.types';
+import { toLocalDateStr } from '../utils/dateUtils';
 
 // Hàm trợ giúp giải nén kết quả từ PromiseSettledResult tương thích interceptor
 function unwrapSettledResponse(p: PromiseSettledResult<any>): any {
@@ -15,7 +16,7 @@ function unwrapSettledResponse(p: PromiseSettledResult<any>): any {
 export const executiveApi = {
   // Lấy dữ liệu điều hành tổng thể toàn trường theo ngày từ API backend thực tế
   async getExecutiveOverview(selectedDate?: string): Promise<ExecutiveDashboardData> {
-    const today = selectedDate || new Date().toISOString().split('T')[0];
+    const today = selectedDate || toLocalDateStr();
     const monthYear = `${today.slice(5, 7)}-${today.slice(0, 4)}`; // ví dụ "10-2026"
 
     try {

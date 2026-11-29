@@ -38,6 +38,7 @@ import { parentApi } from '../../api/parentApi';
 import { ClassHealthMetricsTab } from './tabs/ClassHealthMetricsTab';
 import { MedicalIncidentsTab } from './tabs/MedicalIncidentsTab';
 import { EarlyChildhoodEvaluationTab } from '../academic/tabs/EarlyChildhoodEvaluationTab';
+import { toLocalDateStr } from '../../utils/dateUtils';
 
 interface StudentHealthRow {
   id: string;
@@ -185,7 +186,7 @@ export const HealthPage: React.FC = () => {
     qualityNote: string;
   }>({
     studentId: '',
-    date: new Date().toISOString().split('T')[0],
+    date: toLocalDateStr(),
     napStart: '11:45',
     napEnd: '14:00',
     qualityNote: 'Ngủ ngoan, sâu giấc',
@@ -199,7 +200,7 @@ export const HealthPage: React.FC = () => {
     consumptionLevel: MealConsumptionLevel;
   }>({
     studentId: '',
-    date: new Date().toISOString().split('T')[0],
+    date: toLocalDateStr(),
     mealType: 'LUNCH',
     consumptionLevel: 'FINISHED',
   });
@@ -216,7 +217,7 @@ export const HealthPage: React.FC = () => {
     photoUrl: string;
   }>({
     classId: '',
-    date: new Date().toISOString().split('T')[0],
+    date: toLocalDateStr(),
     caption: '',
     photoUrl: '',
   });
@@ -233,7 +234,7 @@ export const HealthPage: React.FC = () => {
     studentName: '',
     heightCm: 100,
     weightKg: 15,
-    measuredDate: new Date().toISOString().split('T')[0],
+    measuredDate: toLocalDateStr(),
   });
 
   const [showEditNapModal, setShowEditNapModal] = useState(false);
@@ -246,7 +247,7 @@ export const HealthPage: React.FC = () => {
     qualityNote: string;
   }>({
     studentName: '',
-    date: new Date().toISOString().split('T')[0],
+    date: toLocalDateStr(),
     napStart: '11:45',
     napEnd: '14:00',
     qualityNote: '',
@@ -261,7 +262,7 @@ export const HealthPage: React.FC = () => {
     consumptionLevel: MealConsumptionLevel;
   }>({
     studentName: '',
-    date: new Date().toISOString().split('T')[0],
+    date: toLocalDateStr(),
     mealType: 'LUNCH',
     consumptionLevel: 'FINISHED',
   });
@@ -292,7 +293,7 @@ export const HealthPage: React.FC = () => {
     photoUrl: string;
   }>({
     classId: '',
-    date: new Date().toISOString().split('T')[0],
+    date: toLocalDateStr(),
     caption: '',
     photoUrl: '',
   });
@@ -695,7 +696,7 @@ export const HealthPage: React.FC = () => {
               className: matchedClass?.name || 'Toàn trường',
               caption: rawCaption,
               photoUrl: photoUrl,
-              date: p.date || p.created_at?.substring(0, 10) || new Date().toISOString().split('T')[0],
+              date: p.date || p.created_at?.substring(0, 10) || toLocalDateStr(),
             };
           })
         );
@@ -722,7 +723,7 @@ export const HealthPage: React.FC = () => {
     }
     setIsSubmittingMetric(true);
     setApiFeedback(null);
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = toLocalDateStr();
 
     try {
       try {

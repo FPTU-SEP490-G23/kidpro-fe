@@ -24,6 +24,7 @@ import {
 import parentApi from '../../../api/parentApi';
 import { EmergencyPickupPayload, EmergencyPickupRecord } from '../../../types/parent.types';
 import { formatDate } from '../../../utils/formatters';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface EmergencyPickupTabProps {
   studentId: string;
@@ -313,7 +314,7 @@ export const EmergencyPickupTab: React.FC<EmergencyPickupTabProps> = ({
         ctx.drawImage(img, 20, 20);
         const pngFile = canvas.toDataURL('image/png');
         const downloadLink = document.createElement('a');
-        downloadLink.download = `QR_DonHo_${studentName.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.png`;
+        downloadLink.download = `QR_DonHo_${studentName.replace(/\s+/g, '_')}_${toLocalDateStr()}.png`;
         downloadLink.href = pngFile;
         downloadLink.click();
       }

@@ -17,6 +17,7 @@ import {
 import parentApi from '../../../api/parentApi';
 import { ParentLeaveItem, SubmitLeaveRequestPayload } from '../../../types/parent.types';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface LeaveRequestTabProps {
   studentId: string;
@@ -32,7 +33,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = toLocalDateStr();
 
   // Form State
   const [startDate, setStartDate] = useState(todayStr);

@@ -29,6 +29,7 @@ import kitchenApi from '../../../api/kitchenApi';
 import { openKitchenEvidence, uploadKitchenEvidence } from '../../../api/kitchenEvidenceApi';
 import { useFoodInspectionSteps } from '../../../hooks/useFoodInspectionSteps';
 import { DigitalSignaturePad } from '../../../components/common/DigitalSignaturePad';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 const MSG_112 = 'Lưu sổ kiểm thực 3 bước và lưu mẫu thành công.';
 const MSG_113 = 'Nguyên liệu nhập thiếu hóa đơn/ảnh chứng từ hoặc không đạt cảm quan tươi sống.';
@@ -69,7 +70,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
   initialDate
 }) => {
   const [selectedDate, setSelectedDate] = useState<string>(
-    initialDate || new Date().toISOString().split('T')[0]
+    initialDate || toLocalDateStr()
   );
   const [activeStepTab, setActiveStepTab] = useState<'step1' | 'step2' | 'step3'>('step2');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);

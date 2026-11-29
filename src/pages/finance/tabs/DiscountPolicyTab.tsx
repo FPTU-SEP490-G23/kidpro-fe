@@ -23,6 +23,7 @@ import {
   StudentDiscountDto,
   AssignStudentDiscountRequestDto,
 } from '../../../types/finance.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface DiscountPolicyTabProps {
   isBgh?: boolean;
@@ -48,7 +49,7 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
   const [isAssignModalOpen, setIsAssignModalOpen] = useState<boolean>(false);
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [selectedPolicyId, setSelectedPolicyId] = useState<string>('');
-  const [appliedDate, setAppliedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [appliedDate, setAppliedDate] = useState<string>(toLocalDateStr());
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 

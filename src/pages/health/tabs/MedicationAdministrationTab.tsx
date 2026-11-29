@@ -21,6 +21,7 @@ import { healthApi } from '../../../api/healthApi';
 import { academicApi } from '../../../api/academicApi';
 import { MedicationRecord, MedicationStatus } from '../../../types/health.types';
 import { Student, ClassEntity } from '../../../types/classroom.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 const INITIAL_MEDICATIONS: MedicationRecord[] = [];
 
@@ -28,7 +29,7 @@ export const MedicationAdministrationTab: React.FC = () => {
   const queryClient = useQueryClient();
   const [selectedTimeFilter, setSelectedTimeFilter] = useState<string>('ALL');
   const [selectedClassId, setSelectedClassId] = useState<string>('ALL');
-  const [activeDate, setActiveDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [activeDate, setActiveDate] = useState<string>(toLocalDateStr());
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
 
   // Modal State

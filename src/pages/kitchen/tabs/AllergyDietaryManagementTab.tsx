@@ -20,6 +20,7 @@ import { kitchenApi } from '../../../api/kitchenApi';
 import { useAuth } from '../../../contexts/AuthContext';
 import { DietaryAllergyItem } from '../../../types/kitchen.types';
 import { QRCodeSVG } from 'qrcode.react';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 export const AllergyDietaryManagementTab: React.FC = () => {
   const { role } = useAuth();
@@ -921,7 +922,7 @@ export const AllergyDietaryManagementTab: React.FC = () => {
                   name: printLabelModalItem.studentName,
                   class: printLabelModalItem.className,
                   sub: printLabelModalItem.safeSubstituteDish,
-                  date: new Date().toISOString().slice(0, 10)
+                  date: toLocalDateStr()
                 })}
                 size={82}
                 level="M"

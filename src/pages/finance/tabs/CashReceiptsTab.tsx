@@ -21,6 +21,7 @@ import {
   RecordCashPaymentRequestDto,
   ReceiptDto,
 } from '../../../types/finance.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 export const CashReceiptsTab: React.FC = () => {
   const [invoices, setInvoices] = useState<InvoiceDto[]>([]);
@@ -33,7 +34,7 @@ export const CashReceiptsTab: React.FC = () => {
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceDto | null>(null);
   const [amountPaid, setAmountPaid] = useState<number>(0);
   const [payerName, setPayerName] = useState<string>('');
-  const [paymentDate, setPaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [paymentDate, setPaymentDate] = useState<string>(toLocalDateStr());
   const [notes, setNotes] = useState<string>('Nộp tiền mặt trực tiếp tại văn phòng kế toán');
   const [submittingPayment, setSubmittingPayment] = useState<boolean>(false);
 
@@ -103,7 +104,7 @@ export const CashReceiptsTab: React.FC = () => {
     const remaining = Math.max(0, inv.finalAmount - (inv.paidAmount || 0));
     setAmountPaid(remaining > 0 ? remaining : inv.finalAmount);
     setPayerName(inv.parentName || 'Phụ huynh học sinh');
-    setPaymentDate(new Date().toISOString().split('T')[0]);
+    setPaymentDate(toLocalDateStr());
     setNotes('Thu tiền mặt trực tiếp tại văn phòng kế toán trường');
     setIsPayModalOpen(true);
   };

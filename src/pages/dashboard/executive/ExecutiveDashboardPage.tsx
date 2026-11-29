@@ -8,12 +8,13 @@ import ExecutiveMetricCards from './components/ExecutiveMetricCards';
 import KitchenMealBreakdownChart from './components/KitchenMealBreakdownChart';
 import SecurityGateAlertsWatcher from './components/SecurityGateAlertsWatcher';
 import { RefreshCw, Inbox } from 'lucide-react';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 export const ExecutiveDashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { success, info, error } = useToast();
   const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    toLocalDateStr()
   );
 
   // TanStack React Query tự động polling mỗi 30s

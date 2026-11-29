@@ -7,6 +7,7 @@ import {
   TeacherBusAssignmentItem,
   ShiftType,
 } from '../../../types/bus.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 interface Props {
   isOpen: boolean;
@@ -27,7 +28,7 @@ export const AssignTeacherModal: React.FC<Props> = ({
   onClose,
   onSubmit,
 }) => {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = toLocalDateStr();
 
   const [busId, setBusId] = useState(preselectedBusId || (buses[0]?.busId || ''));
   const [staffId, setStaffId] = useState(teachers[0]?.staffId || '');

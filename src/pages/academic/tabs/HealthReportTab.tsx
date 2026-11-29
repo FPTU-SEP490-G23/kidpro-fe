@@ -31,6 +31,7 @@ import {
 } from '../../../types/healthReport.types';
 import { academicApi } from '../../../api/academicApi';
 import { ClassEntity } from '../../../types/classroom.types';
+import { toLocalDateStr } from '../../../utils/dateUtils';
 
 export const HealthReportTab: React.FC = () => {
   // Filters
@@ -125,8 +126,8 @@ export const HealthReportTab: React.FC = () => {
   };
 
   const handleOpenCreateRound = () => {
-    const today = new Date().toISOString().split('T')[0];
-    const twoWeeksLater = new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0];
+    const today = toLocalDateStr();
+    const twoWeeksLater = toLocalDateStr(new Date(Date.now() + 14 * 24 * 3600 * 1000));
     setRoundForm({
       roundName: '',
       startDate: today,
