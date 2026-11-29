@@ -99,15 +99,15 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
       const res: any = await kitchenApi.getMealHeadcounts(date);
       return res?.data ?? res;
     },
-    // Tự động làm mới mỗi 30 giây khi trạng thái còn đang nhận điểm danh (OPEN)
-    refetchInterval: isPast0830 ? false : 30000,
+    // Tự động làm mới mỗi 30 giây theo thời gian thực (kể cả sau 08:30 để cập nhật trẻ đi muộn)
+    refetchInterval: 30000,
     refetchOnWindowFocus: true
   });
 
-  // Mutation: Khóa suất ăn thủ công ngay lập tức (POST /api/kitchen/meal-headcounts/lock)
+  // Mutation: Cập nhật suất ăn ngay lập tức (POST /api/kitchen/meal-headcounts/lock) - không giới hạn số lần
   const lockMutation = useMutation({
-    mutationFn: async (forceLock?: boolean) => {
-      return await kitchenApi.lockMealHeadcounts({ date, forceLock });
+    mutationFn: async () => {
+      return await kitchenApi.lockMealHeadcounts({ date, forceLock: true });
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['meal-headcounts'] });
@@ -117,13 +117,13 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
       const totalCount = response?.totalMealsToPrepare ?? snapshotData?.totalMealsToPrepare ?? 0;
       setToastMessage({
         type: 'success',
-        text: `Đã khóa số lượng suất ăn bán trú lúc 08:30 thành công. Tổng số suất cần chế biến: ${totalCount} suất.`
+        text: `Đã cập nhật số lượng suất ăn thành công. Tổng số suất cần chế biến: ${totalCount} suất.`
       });
     },
     onError: (err: any) => {
       setToastMessage({
         type: 'error',
-        text: err.response?.data?.message || err.message || 'Không thể khóa sổ suất ăn.'
+        text: err.response?.data?.message || err.message || 'Không thể cập nhật số lượng suất ăn.'
       });
     }
   });
@@ -188,11 +188,11 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
           <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="text-xs text-amber-900 space-y-1">
             <span className="font-bold text-sm block">
-              Chưa thể khóa số liệu:
+              Lưu ý điểm danh chưa hoàn tất (vẫn có thể bấm Cập Nhật Suất Ăn bất kỳ lúc nào):
             </span>
             {pendingClasses.map((cls) => (
               <p key={cls.classId}>
-                Lớp <strong>{cls.className}</strong> chưa có điểm danh đầy đủ. Vui lòng hoàn tất điểm danh trước khi khóa; hệ thống không tự thay bằng sĩ số danh sách.
+                Lớp <strong>{cls.className}</strong> chưa hoàn tất điểm danh toàn lớp. Hệ thống đang hiển thị sĩ số có mặt theo thời gian thực.
               </p>
             ))}
           </div>
@@ -234,32 +234,28 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
               </h2>
               <span className="text-xs sm:text-sm text-emerald-100/90 font-medium">
                 {isActuallyLocked
-                  ? 'Snapshot đã được lưu. Đây không phải khóa tự động theo thời gian.'
-                  : 'Thời gian còn lại đến mốc vận hành 08:30.'}
+                  ? 'Đã lưu chốt suất ăn. Số liệu bảng vẫn cập nhật trực tiếp theo điểm danh thời gian thực.'
+                  : isPast0830
+                  ? 'Đã qua mốc 08:30 AM (hệ thống tự khóa lúc 08:30 mỗi ngày). Có thể cập nhật suất ăn bất kỳ lúc nào.'
+                  : 'Thời gian còn lại đến mốc tự động khóa 08:30 AM.'}
               </span>
             </div>
 
             <p className="text-xs text-emerald-100/70 max-w-2xl leading-relaxed">
-              Cơ sở dữ liệu hiện lưu snapshot theo lớp và số có mặt; hệ thống chưa tự khóa lúc 08:30. Các loại suất cơm/cháo/dị ứng và gia hạn chưa có dữ liệu lưu tương ứng.
+              Sĩ số báo ăn hiển thị theo thời gian thực trực tiếp từ dữ liệu điểm danh (attendance). Hệ thống tự động khóa 1 lần lúc 08:30 AM hằng ngày; trước hoặc sau 08:30 vẫn có thể bấm Cập nhật suất ăn không giới hạn số lần.
             </p>
           </div>
 
           {/* Cụm Phải: Nút Thao tác Bếp & Ban Giám Hiệu */}
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
-            {/* Nút Khóa Thủ Công Ngay / Cập Nhật Ghi Đè */}
+            {/* Nút Cập Nhật Suất Ăn (không giới hạn số lần, cả trước và sau 08:30) */}
             {isKitchenOrBgh && !isLoading && !isError && (
               <button
                 onClick={() => setIsLockConfirmModalOpen(true)}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#E5A93C] px-5 py-3 text-sm font-bold text-[#1E4D40] shadow-lg shadow-amber-900/20 hover:bg-[#d99d30] active:scale-95 transition-all min-h-[44px] cursor-pointer"
               >
-                <Lock className="h-4 w-4" />
-                <span>
-                  {isActuallyLocked
-                    ? 'Khóa Lại / Cập Nhật Số Suất Ăn'
-                    : pendingClasses.length > 0
-                    ? 'Khóa Suất Ăn (Tạm tính)'
-                    : 'Khóa Suất Ăn Thủ Công Ngay'}
-                </span>
+                <RefreshCw className="h-4 w-4" />
+                <span>Cập nhật suất ăn</span>
               </button>
             )}
 
@@ -598,34 +594,28 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
         </div>
       </div>
 
-      {/* MODAL XÁC NHẬN KHÓA SUẤT ĂN THỦ CÔNG */}
+      {/* MODAL XÁC NHẬN CẬP NHẬT SUẤT ĂN */}
       {isLockConfirmModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
-            <div className="flex items-center gap-3 text-rose-700 mb-3">
-              <div className="p-2.5 rounded-2xl bg-rose-100">
-                <Lock className="h-6 w-6 text-rose-600" />
+            <div className="flex items-center gap-3 text-[#275A4E] mb-3">
+              <div className="p-2.5 rounded-2xl bg-[#78C2AD]/20">
+                <RefreshCw className="h-6 w-6 text-[#275A4E]" />
               </div>
               <h3 className="text-base font-bold text-slate-800">
-                {isActuallyLocked
-                  ? 'Cập Nhật / Ghi Đè Khóa Suất Ăn'
-                  : pendingClasses.length > 0
-                  ? 'Khóa Tạm Tính Suất Ăn'
-                  : 'Xác Nhận Khóa Suất Ăn'}
+                Xác Nhận Cập Nhật Suất Ăn
               </h3>
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed mb-4">
-              {isActuallyLocked
-                ? 'Hệ thống sẽ ghi đè và cập nhật lại toàn bộ số lượng học sinh có mặt và khẩu phần suất ăn thực tế của ngày hôm nay vào snapshot cơ sở dữ liệu.'
-                : 'Hệ thống sẽ lưu số lượng học sinh có mặt và đơn xin nghỉ phép hợp lệ hiện tại vào cơ sở dữ liệu để phục vụ bộ phận Bếp xuất kho chuẩn bị món.'}
+              Hệ thống sẽ đồng bộ và lưu lại số lượng học sinh có mặt thực tế (từ dữ liệu điểm danh hiện tại trong ngày) để cập nhật số suất ăn cho Bếp. Bạn có thể cập nhật thêm sau đó không giới hạn số lần.
             </p>
 
             {pendingClasses.length > 0 && (
               <div className="p-3 mb-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                <strong className="block text-amber-800">Cảnh báo điểm danh chưa hoàn tất:</strong>
+                <strong className="block text-amber-800">Lưu ý điểm danh chưa hoàn tất:</strong>
                 <p>
-                  Có <strong>{pendingClasses.length} lớp</strong> chưa hoàn tất điểm danh. Nếu cần Bếp kịp nấu đúng giờ, bạn có thể chọn <strong>Khóa Tạm Tính</strong> (Quy tắc luồng rẽ nhánh A1).
+                  Hiện có <strong>{pendingClasses.length} lớp</strong> chưa hoàn tất điểm danh toàn bộ học sinh. Bạn vẫn có thể cập nhật ngay bây giờ và cập nhật bổ sung lại bất kỳ lúc nào sau đó.
                 </p>
               </div>
             )}
@@ -639,25 +629,14 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
                 Hủy bỏ
               </button>
 
-              {pendingClasses.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={lockMutation.isPending}
-                  onClick={() => lockMutation.mutate(true)}
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-md min-h-[44px] flex items-center gap-2"
-                >
-                  {lockMutation.isPending ? 'Đang khóa...' : 'Khóa Tạm Tính Ngay (A1)'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={lockMutation.isPending}
-                  onClick={() => lockMutation.mutate(false)}
-                  className="px-5 py-2.5 rounded-xl bg-[#E5A93C] hover:bg-[#d99d30] text-[#1E4D40] text-xs font-extrabold shadow-md min-h-[44px] flex items-center gap-2"
-                >
-                  {lockMutation.isPending ? 'Đang khóa...' : 'Khóa Ngay'}
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={lockMutation.isPending}
+                onClick={() => lockMutation.mutate()}
+                className="px-5 py-2.5 rounded-xl bg-[#E5A93C] hover:bg-[#d99d30] text-[#1E4D40] text-xs font-extrabold shadow-md min-h-[44px] flex items-center gap-2 cursor-pointer"
+              >
+                {lockMutation.isPending ? 'Đang cập nhật...' : 'Cập nhật suất ăn'}
+              </button>
             </div>
           </div>
         </div>

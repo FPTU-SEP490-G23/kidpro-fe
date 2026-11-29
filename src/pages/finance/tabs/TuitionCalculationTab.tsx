@@ -237,6 +237,7 @@ export const TuitionCalculationTab: React.FC = () => {
         data.message || `Lập bảng tính học phí tháng ${selectedMonth}/${selectedYear} thành công.`
       );
       fetchInvoices();
+      fetchSummaryStatus();
     } catch (err: any) {
       showToast('error', err?.response?.data?.message || 'Lỗi khi lập bảng tính học phí.');
     } finally {
@@ -793,16 +794,16 @@ export const TuitionCalculationTab: React.FC = () => {
                               </div>
                             );
                           })
-                        ) : (
-                          viewingInvoice.discountAmount > 0 && refundItems.length > 0 && (
+                        ) : (() => {
+                          const refundTotal = refundItems.reduce((acc, r) => acc + Math.abs(r.amount), 0);
+                          const remainingPolicyDiscount = Math.max(0, viewingInvoice.discountAmount - refundTotal);
+                          return remainingPolicyDiscount > 0 ? (
                             <div className="flex justify-between text-amber-600">
                               <span>Miễn giảm chính sách{policyName ? ` (${policyName})` : ''}:</span>
-                              <span className="font-medium">
-                                -{formatCurrency(Math.max(0, viewingInvoice.discountAmount - refundItems.reduce((acc, r) => acc + Math.abs(r.amount), 0)))}
-                              </span>
+                              <span className="font-medium">-{formatCurrency(remainingPolicyDiscount)}</span>
                             </div>
-                          )
-                        )}
+                          ) : null;
+                        })()}
                         {refundItems.map((r, rIdx) => (
                           <div key={rIdx} className="flex justify-between text-emerald-600">
                             <span>Giảm trừ tiền ăn nghỉ phép:</span>

@@ -768,8 +768,8 @@ export const ClassManagementTab: React.FC = () => {
   const isSelectedYearReady = currentSelectedYear?.status === 'READY';
 
   const onOpenAssignModal = (c: ClassSummary) => {
-    if (c.assignmentLocked) {
-      error('Phân công của lớp đã được Ban Giám hiệu phê duyệt; không thể phân công thêm giáo viên.');
+    if (c.assignmentLocked || c.assignmentStatus === 'APPROVED') {
+      error('Phân công của lớp đã được Ban Giám hiệu phê duyệt. Cần Ban Giám hiệu thu hồi duyệt mới có thể phân công tiếp.');
       return;
     }
 
@@ -785,8 +785,8 @@ export const ClassManagementTab: React.FC = () => {
   };
 
   const onSubmitAssign = (values: DraftAssignmentFormValues) => {
-    if (assigningClass?.assignmentLocked) {
-      error('Phân công của lớp đã được Ban Giám hiệu phê duyệt; không thể phân công thêm giáo viên.');
+    if (assigningClass?.assignmentLocked || assigningClass?.assignmentStatus === 'APPROVED') {
+      error('Phân công của lớp đã được Ban Giám hiệu phê duyệt. Cần Ban Giám hiệu thu hồi duyệt mới có thể phân công tiếp.');
       return;
     }
 
@@ -943,7 +943,7 @@ export const ClassManagementTab: React.FC = () => {
               <option value="ALL">-- Tất cả năm học --</option>
               {academicYears.map((y: any) => {
                 const yId = y.id || y.academicYearId;
-                const isActive = y.status === 'ACTIVE' || y.isActive;
+                const isActive = (y.status || '').toUpperCase() === 'ACTIVE' && (y.isActive === true || y.is_active === true);
                 return (
                   <option key={yId} value={yId}>
                     {formatAcademicYear(y)} {isActive ? '★ (Hiện tại)' : ''}
@@ -1103,12 +1103,12 @@ export const ClassManagementTab: React.FC = () => {
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                       {c.status !== 'ARCHIVED' && classFilterMode === 'ACTIVE' ? (
                         <>
-                          {c.assignmentLocked ? (
+                          {c.assignmentLocked || c.assignmentStatus === 'APPROVED' ? (
                             <button
                               type="button"
                               disabled
                               className="flex-1 py-2.5 bg-emerald-50 text-emerald-800 text-xs font-bold rounded-xl border border-emerald-200 flex items-center justify-center gap-1.5 min-h-[44px] cursor-not-allowed"
-                              title="BGH đã duyệt phân công; không thể phân công thêm giáo viên."
+                              title="BGH đã duyệt phân công; cần BGH thu hồi duyệt mới có thể phân công tiếp."
                             >
                               <CheckCircle className="w-3.5 h-3.5" />
                               <span>Đã duyệt phân công</span>
@@ -1435,12 +1435,12 @@ export const ClassManagementTab: React.FC = () => {
                                 <Lock className="w-3.5 h-3.5 text-slate-400" />
                                 <span>Khóa phân công</span>
                               </button>
-                            ) : c.assignmentLocked ? (
+                            ) : c.assignmentLocked || c.assignmentStatus === 'APPROVED' ? (
                               <button
                                 type="button"
                                 disabled
                                 className="px-3.5 py-2 bg-emerald-50 text-emerald-800 font-bold rounded-xl inline-flex items-center gap-1 min-h-[38px] cursor-not-allowed"
-                                title="BGH đã duyệt phân công; không thể phân công thêm giáo viên."
+                                title="BGH đã duyệt phân công; cần BGH thu hồi duyệt mới có thể phân công tiếp."
                               >
                                 <CheckCircle className="w-3.5 h-3.5" />
                                 <span>Đã duyệt</span>
@@ -2160,18 +2160,25 @@ export const ClassManagementTab: React.FC = () => {
                   Đóng
                 </button>
                 {(viewingAssignmentClass.status === 'APPROVED' || viewingAssignmentClass.status === 'ACTIVE') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const cls = viewingAssignmentClass;
-                      setViewingAssignmentClass(null);
-                      onOpenAssignModal(cls);
-                    }}
-                    className="px-4 py-2.5 bg-[#1E4D40] text-white font-bold rounded-xl hover:bg-[#16382f] transition text-xs flex items-center gap-1.5 min-h-[40px] cursor-pointer"
-                  >
-                    <UserCheck className="w-3.5 h-3.5 text-[#78C2AD]" />
-                    <span>Phân Công Lại / Chỉnh Sửa</span>
-                  </button>
+                  (viewingAssignmentClass.assignmentLocked || viewingAssignmentClass.assignmentStatus === 'APPROVED' || classAssignments.some((a: any) => a.status === 'APPROVED')) ? (
+                    <span className="px-4 py-2.5 bg-emerald-50 text-emerald-800 font-bold rounded-xl border border-emerald-200 text-xs flex items-center gap-1.5 min-h-[40px]">
+                      <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>BGH đã duyệt (cần BGH thu hồi duyệt để phân công tiếp)</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cls = viewingAssignmentClass;
+                        setViewingAssignmentClass(null);
+                        onOpenAssignModal(cls);
+                      }}
+                      className="px-4 py-2.5 bg-[#1E4D40] text-white font-bold rounded-xl hover:bg-[#16382f] transition text-xs flex items-center gap-1.5 min-h-[40px] cursor-pointer"
+                    >
+                      <UserCheck className="w-3.5 h-3.5 text-[#78C2AD]" />
+                      <span>Phân Công Lại / Chỉnh Sửa</span>
+                    </button>
+                  )
                 )}
               </div>
             </div>

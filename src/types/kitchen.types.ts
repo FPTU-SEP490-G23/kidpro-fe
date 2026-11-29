@@ -143,6 +143,7 @@ export interface DietaryAllergyItem {
   labelPrinted: boolean;
   labelPrintedAt?: string;
   isPresentToday: boolean;
+  attendanceStatus?: string;
   parentNotes?: string;
   allergenMatchKnown?: boolean;
 }

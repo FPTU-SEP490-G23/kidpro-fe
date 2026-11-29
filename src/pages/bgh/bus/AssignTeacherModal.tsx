@@ -37,26 +37,75 @@ export const AssignTeacherModal: React.FC<Props> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const shiftConflict = useMemo(() => {
-    if (!staffId || !assignedDate || !existingAssignments || existingAssignments.length === 0) return null;
-    const sameTeacherAndDate = existingAssignments.filter(
-      (a) => a.staffId === staffId && a.assignedDate === assignedDate
+  const normalizeShift = (s?: string): 'TWO_WAY' | 'MORNING_ONLY' | 'AFTERNOON_ONLY' => {
+    if (s === 'MORNING' || s === 'MORNING_ONLY') return 'MORNING_ONLY';
+    if (s === 'AFTERNOON' || s === 'AFTERNOON_ONLY') return 'AFTERNOON_ONLY';
+    return 'TWO_WAY';
+  };
+
+  const getShiftLabel = (s: 'TWO_WAY' | 'MORNING_ONLY' | 'AFTERNOON_ONLY') => {
+    if (s === 'MORNING_ONLY') return 'Chiều đón buổi sáng';
+    if (s === 'AFTERNOON_ONLY') return 'Chiều trả buổi chiều';
+    return 'Cả 2 chiều (Đón & Trả)';
+  };
+
+  const checkShiftOverlap = (
+    aShift: 'TWO_WAY' | 'MORNING_ONLY' | 'AFTERNOON_ONLY',
+    bShift: 'TWO_WAY' | 'MORNING_ONLY' | 'AFTERNOON_ONLY'
+  ) => aShift === 'TWO_WAY' || bShift === 'TWO_WAY' || aShift === bShift;
+
+  const busOccupiedShifts = useMemo(() => {
+    if (!busId || !assignedDate) return [];
+    return existingAssignments.filter((a) => a.busId === busId && a.assignedDate === assignedDate);
+  }, [busId, assignedDate, existingAssignments]);
+
+  const teacherOccupiedShifts = useMemo(() => {
+    if (!staffId || !assignedDate) return [];
+    return existingAssignments.filter((a) => a.staffId === staffId && a.assignedDate === assignedDate);
+  }, [staffId, assignedDate, existingAssignments]);
+
+  const isShiftDisabledForSelection = (candidateShift: 'TWO_WAY' | 'MORNING_ONLY' | 'AFTERNOON_ONLY') => {
+    const busBlocked = busOccupiedShifts.some((a) =>
+      checkShiftOverlap(normalizeShift(a.shiftType), candidateShift)
     );
-    for (const a of sameTeacherAndDate) {
-      if (a.shiftType === 'TWO_WAY') {
-        return `Giáo viên này đã được phân công Cả 2 chiều trên xe buýt ${a.busNumber} vào ngày ${assignedDate}. Không thể phân công thêm xe khác.`;
+    const teacherBlocked = teacherOccupiedShifts.some((a) =>
+      checkShiftOverlap(normalizeShift(a.shiftType), candidateShift)
+    );
+    return busBlocked || teacherBlocked;
+  };
+
+  const shiftConflict = useMemo(() => {
+    if (!assignedDate || !existingAssignments || existingAssignments.length === 0) return null;
+
+    // 1. Kiểm tra xung đột trên chính tuyến xe buýt đã chọn vào ngày assignedDate
+    for (const a of busOccupiedShifts) {
+      const existingShift = normalizeShift(a.shiftType);
+      if (existingShift === 'TWO_WAY') {
+        return `Tuyến xe ${a.busNumber} đã có giáo viên ${a.teacherName} phụ trách Cả 2 chiều vào ngày ${assignedDate}. Không thể phân công thêm giáo viên nào khác.`;
       }
       if (shiftType === 'TWO_WAY') {
-        const sName = (a.shiftType as any) === 'MORNING' || a.shiftType === 'MORNING_ONLY' ? 'Chiều đón buổi sáng' : 'Chiều trả buổi chiều';
-        return `Giáo viên này đã có ca trực (${sName}) trên xe buýt ${a.busNumber} vào ngày ${assignedDate}. Không thể phân công Cả 2 chiều.`;
+        return `Tuyến xe ${a.busNumber} đã có giáo viên ${a.teacherName} phụ trách ${getShiftLabel(existingShift)} vào ngày ${assignedDate}. Chỉ có thể phân công thêm giáo viên cho ca còn lại.`;
       }
-      if (a.shiftType === shiftType) {
-        const sName = shiftType === 'MORNING_ONLY' ? 'Chiều đón buổi sáng' : 'Chiều trả buổi chiều';
-        return `Giáo viên này đã phụ trách ca (${sName}) trên xe buýt ${a.busNumber} vào ngày ${assignedDate}. Một giáo viên chỉ được quản lý 1 xe buýt tại cùng một thời điểm.`;
+      if (existingShift === shiftType) {
+        return `Tuyến xe ${a.busNumber} đã có giáo viên ${a.teacherName} phụ trách ${getShiftLabel(shiftType)} vào ngày ${assignedDate}.`;
+      }
+    }
+
+    // 2. Kiểm tra xung đột lịch trực của giáo viên (được phép có 2 ca khác nhau trên 1 hoặc 2 xe)
+    for (const a of teacherOccupiedShifts) {
+      const existingShift = normalizeShift(a.shiftType);
+      if (existingShift === 'TWO_WAY') {
+        return `Giáo viên này đã được phân công Cả 2 chiều trên xe buýt ${a.busNumber} vào ngày ${assignedDate}. Không thể phân công thêm.`;
+      }
+      if (shiftType === 'TWO_WAY') {
+        return `Giáo viên này đã có ${getShiftLabel(existingShift)} trên xe buýt ${a.busNumber} vào ngày ${assignedDate}. Không thể phân công Cả 2 chiều.`;
+      }
+      if (existingShift === shiftType) {
+        return `Giáo viên này đã phụ trách ${getShiftLabel(shiftType)} trên xe buýt ${a.busNumber} vào ngày ${assignedDate}.`;
       }
     }
     return null;
-  }, [staffId, assignedDate, shiftType, existingAssignments]);
+  }, [assignedDate, shiftType, existingAssignments, busOccupiedShifts, teacherOccupiedShifts]);
 
   useEffect(() => {
     if (preselectedBusId) {
@@ -141,7 +190,7 @@ export const AssignTeacherModal: React.FC<Props> = ({
         <div className="mb-4 rounded-xl bg-blue-50/70 p-3 text-xs text-blue-800 border border-blue-200 flex items-start gap-2">
           <span className="font-bold text-blue-900 shrink-0">Lưu ý phân ca:</span>
           <span>
-            Một giáo viên chỉ phụ trách 1 xe tại một thời điểm. Nếu giáo viên phụ trách <strong>Cả 2 chiều</strong> thì không thể nhận xe khác. Giáo viên có thể trực ca <strong>Sáng</strong> trên xe này và ca <strong>Chiều</strong> trên xe khác trong cùng ngày.
+            Mỗi xe trong ngày có tối đa 1 giáo viên <strong>Cả 2 chiều</strong> (khi đã phân công cả 2 chiều thì không thể thêm giáo viên khác), hoặc 1 giáo viên ca <strong>Sáng</strong> + 1 giáo viên ca <strong>Chiều</strong>. Một giáo viên có thể nhận 2 ca khác nhau (Sáng & Chiều) trên cùng 1 xe hoặc 2 xe khác nhau.
           </span>
         </div>
 
@@ -174,11 +223,23 @@ export const AssignTeacherModal: React.FC<Props> = ({
               onChange={(e) => setStaffId(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-800 transition focus:border-[#275A4E] focus:bg-white focus:outline-none"
             >
-              {teachers.map((t) => (
-                <option key={t.staffId} value={t.staffId}>
-                  {t.fullName} ({t.staffCode}) {t.phoneNumber ? `- SĐT: ${t.phoneNumber}` : ''}
-                </option>
-              ))}
+              {teachers.map((t) => {
+                const tConflicts = existingAssignments.filter(
+                  (a) =>
+                    a.staffId === t.staffId &&
+                    a.assignedDate === assignedDate &&
+                    checkShiftOverlap(normalizeShift(a.shiftType), shiftType)
+                );
+                const isBusy = tConflicts.length > 0;
+                const busyText = isBusy
+                  ? ` [Đã trực ${getShiftLabel(normalizeShift(tConflicts[0].shiftType))} - xe ${tConflicts[0].busNumber}]`
+                  : '';
+                return (
+                  <option key={t.staffId} value={t.staffId} disabled={isBusy}>
+                    {t.fullName} ({t.staffCode}) {t.phoneNumber ? `- SĐT: ${t.phoneNumber}` : ''}{busyText}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -206,9 +267,15 @@ export const AssignTeacherModal: React.FC<Props> = ({
                 onChange={(e) => setShiftType(e.target.value as ShiftType)}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-800 transition focus:border-[#275A4E] focus:bg-white focus:outline-none"
               >
-                <option value="TWO_WAY">Cả 2 chiều (Đón & Trả)</option>
-                <option value="MORNING_ONLY">Chiều đón buổi sáng</option>
-                <option value="AFTERNOON_ONLY">Chiều trả buổi chiều</option>
+                <option value="TWO_WAY" disabled={isShiftDisabledForSelection('TWO_WAY')}>
+                  Cả 2 chiều (Đón & Trả){isShiftDisabledForSelection('TWO_WAY') ? ' [Không khả dụng]' : ''}
+                </option>
+                <option value="MORNING_ONLY" disabled={isShiftDisabledForSelection('MORNING_ONLY')}>
+                  Chiều đón buổi sáng{isShiftDisabledForSelection('MORNING_ONLY') ? ' [Đã có người / Trùng lịch]' : ''}
+                </option>
+                <option value="AFTERNOON_ONLY" disabled={isShiftDisabledForSelection('AFTERNOON_ONLY')}>
+                  Chiều trả buổi chiều{isShiftDisabledForSelection('AFTERNOON_ONLY') ? ' [Đã có người / Trùng lịch]' : ''}
+                </option>
               </select>
             </div>
           </div>

@@ -309,6 +309,14 @@ export const NAVIGATION_GROUPS: NavGroup[] = [
         roles: ['GIAO_VU', 'BGH'],
         useCases: [],
       },
+      {
+        id: 'gv-extracurricular-registrations',
+        title: 'Duyệt Đăng Ký Ngoại Khóa',
+        path: '/academic/extracurricular-registrations',
+        icon: 'Award',
+        roles: ['GIAO_VU', 'BGH'],
+        useCases: [],
+      },
     ],
   },
 

@@ -43,6 +43,7 @@ export const BghBusManagementPage: React.FC = () => {
   const [stops, setStops] = useState<BusStopItem[]>([]);
   const [assignments, setAssignments] = useState<TeacherBusAssignmentItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [allAssignments, setAllAssignments] = useState<TeacherBusAssignmentItem[]>([]);
 
   // Loading & Error states
   const [loading, setLoading] = useState<boolean>(true);
@@ -112,11 +113,15 @@ export const BghBusManagementPage: React.FC = () => {
 
   const fetchAssignments = async () => {
     try {
-      const list = await busManagementApi.getAssignments(
-        selectedBusId || undefined,
-        filterDate || undefined
-      );
+      const [list, allList] = await Promise.all([
+        busManagementApi.getAssignments(
+          selectedBusId || undefined,
+          filterDate || undefined
+        ),
+        busManagementApi.getAssignments(),
+      ]);
       setAssignments(list);
+      setAllAssignments(allList);
     } catch (err: any) {
       console.error('Lỗi tải danh sách phân công:', err);
     }
@@ -213,6 +218,7 @@ export const BghBusManagementPage: React.FC = () => {
   const handleAssignTeacher = async (data: TeacherBusAssignmentRequest) => {
     const newAssignment = await busManagementApi.assignTeacher(data);
     setAssignments([newAssignment, ...assignments]);
+    setAllAssignments([newAssignment, ...allAssignments]);
     setBuses(
       buses.map((b) =>
         b.busId === data.busId
@@ -236,6 +242,7 @@ export const BghBusManagementPage: React.FC = () => {
     try {
       await busManagementApi.removeAssignment(assignment.assignmentId);
       setAssignments(assignments.filter((a) => a.assignmentId !== assignment.assignmentId));
+      setAllAssignments(allAssignments.filter((a) => a.assignmentId !== assignment.assignmentId));
       notifySuccess('Đã hủy phân công thành công.');
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể hủy phân công');
@@ -361,11 +368,10 @@ export const BghBusManagementPage: React.FC = () => {
         <div className="flex items-center gap-2 border-b border-slate-200 bg-white/60 p-1.5 rounded-2xl">
           <button
             onClick={() => setActiveTab('buses')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              activeTab === 'buses'
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === 'buses'
                 ? 'bg-[#275A4E] text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <Bus className="w-4 h-4" />
             <span>Tất Cả Tuyến Xe ({buses.length})</span>
@@ -373,11 +379,10 @@ export const BghBusManagementPage: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('stops')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              activeTab === 'stops'
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === 'stops'
                 ? 'bg-[#275A4E] text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <MapPin className="w-4 h-4" />
             <span>Lộ Trình & Điểm Dừng (Stops)</span>
@@ -385,11 +390,10 @@ export const BghBusManagementPage: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('assignments')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              activeTab === 'assignments'
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === 'assignments'
                 ? 'bg-[#275A4E] text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <UserCheck className="w-4 h-4" />
             <span>Phân Công Giáo Viên Đi Xe</span>
@@ -397,11 +401,10 @@ export const BghBusManagementPage: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('registrations')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              activeTab === 'registrations'
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === 'registrations'
                 ? 'bg-[#275A4E] text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <Clock className="w-4 h-4" />
             <span>Duyệt Đăng Ký Của Phụ Huynh</span>
@@ -448,11 +451,10 @@ export const BghBusManagementPage: React.FC = () => {
                     <button
                       onClick={() => handleToggleBusStatus(bus.busId)}
                       title={bus.isActive ? 'Nhấp để tạm ngưng' : 'Nhấp để kích hoạt'}
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition flex items-center gap-1 ${
-                        bus.isActive
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition flex items-center gap-1 ${bus.isActive
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
                           : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
-                      }`}
+                        }`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${bus.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
                       {bus.isActive ? 'Hoạt động' : 'Tạm ngưng'}
@@ -757,13 +759,12 @@ export const BghBusManagementPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4">
                         <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            item.shiftType === 'TWO_WAY'
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${item.shiftType === 'TWO_WAY'
                               ? 'bg-blue-50 text-blue-700 border border-blue-200'
                               : item.shiftType === 'MORNING_ONLY'
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : 'bg-purple-50 text-purple-700 border border-purple-200'
-                          }`}
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-purple-50 text-purple-700 border border-purple-200'
+                            }`}
                         >
                           {item.shiftTypeName}
                         </span>
@@ -839,7 +840,7 @@ export const BghBusManagementPage: React.FC = () => {
         buses={buses}
         teachers={teachers}
         preselectedBusId={selectedBusId}
-        existingAssignments={assignments}
+        existingAssignments={allAssignments.length > 0 ? allAssignments : assignments}
         onClose={() => setIsAssignTeacherOpen(false)}
         onSubmit={handleAssignTeacher}
       />

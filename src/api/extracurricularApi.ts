@@ -10,6 +10,8 @@ export interface ExtracurricularClassDto {
   classroomName: string;
   scheduleDescription: string;
   maxCapacity: number;
+  currentEnrollment?: number;
+  pendingCount?: number;
   externalInstructorName: string;
   academicYearId: string;
   academicYearName: string;

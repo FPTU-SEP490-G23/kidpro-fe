@@ -31,6 +31,7 @@ import {
 import AcademicYearsPage from './years/AcademicYearsPage';
 import { BusRegistrationApprovalTab } from './tabs/BusRegistrationApprovalTab';
 import { MealRegistrationApprovalTab } from './tabs/MealRegistrationApprovalTab';
+import { ExtracurricularRegistrationApprovalTab } from './tabs/ExtracurricularRegistrationApprovalTab';
 import { StudentAdmissionTab } from './tabs/StudentAdmissionTab';
 import { ClassManagementTab } from './tabs/ClassManagementTab';
 import { TimetableManagementTab } from './tabs/TimetableManagementTab';
@@ -78,7 +79,8 @@ export type AcademicTabKey =
   | 'surveys'
   | 'medical_bulletins'
   | 'bus_registrations'
-  | 'meal_registrations';
+  | 'meal_registrations'
+  | 'extracurricular_registrations';
 
 interface TabMeta {
   title: string;
@@ -241,6 +243,12 @@ const TAB_META: Record<AcademicTabKey, TabMeta> = {
     icon: Utensils,
     badge: 'Ăn Sáng Bán Trú',
   },
+  extracurricular_registrations: {
+    title: 'Phê Duyệt Đơn Đăng Ký Lớp Ngoại Khóa',
+    description: 'Kiểm tra sĩ số đã duyệt so với chỉ tiêu tối đa của lớp ngoại khóa, phê duyệt hoặc từ chối đơn và chuyển trạng thái ngừng nhận đăng ký.',
+    icon: Award,
+    badge: 'Lớp Ngoại Khóa',
+  },
 };
 
 const getDefaultTabForRole = (role?: UserRole | null): AcademicTabKey => {
@@ -286,6 +294,7 @@ export const AcademicPage: React.FC = () => {
       if (param === 'academic_years') return 'academic_years';
       if (param === 'bus_registrations' || param === 'bus-registrations' || param === 'bus' || param === 'bus-registers') return 'bus_registrations';
       if (param === 'meal_registrations' || param === 'meal-registrations' || param === 'meals' || param === 'meal') return 'meal_registrations';
+      if (param === 'extracurricular_registrations' || param === 'extracurricular-registrations') return 'extracurricular_registrations';
     }
     if (location.pathname === '/academic/students') return 'students';
     if (location.pathname === '/academic/classes') return 'classes';
@@ -307,6 +316,7 @@ export const AcademicPage: React.FC = () => {
     if (location.pathname === '/academic/year-archival') return 'year_archival';
     if (location.pathname === '/academic/bus-registrations') return 'bus_registrations';
     if (location.pathname === '/academic/meal-registrations') return 'meal_registrations';
+    if (location.pathname === '/academic/extracurricular-registrations') return 'extracurricular_registrations';
     if (location.pathname === '/teacher/activities') return 'lesson_plans';
     return getDefaultTabForRole(role);
   };
@@ -449,6 +459,7 @@ export const AcademicPage: React.FC = () => {
         {activeTab === 'medical_bulletins' && <MedicalBulletinTab />}
         {activeTab === 'bus_registrations' && <BusRegistrationApprovalTab />}
         {activeTab === 'meal_registrations' && <MealRegistrationApprovalTab />}
+        {activeTab === 'extracurricular_registrations' && <ExtracurricularRegistrationApprovalTab />}
         {activeTab === 'academic_years' && <AcademicYearsPage />}
       </div>
     </div>

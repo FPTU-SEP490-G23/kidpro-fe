@@ -91,7 +91,9 @@ export const AllergyDietaryManagementTab: React.FC = () => {
         console.warn('Failed to fetch allergy records:', e);
         return [];
       }
-    }
+    },
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true
   });
 
   useEffect(() => {
@@ -121,7 +123,8 @@ export const AllergyDietaryManagementTab: React.FC = () => {
         labelPrinted: record.labelPrinted === true,
         labelPrintedAt: record.labelPrintedAt,
         allergenMatchKnown: record.allergenMatchKnown === true,
-        isPresentToday: record.isPresentToday === true
+        isPresentToday: (record.isPresentToday ?? record.presentToday) === true || record.attendanceStatus === 'PRESENT' || record.attendanceStatus === 'LATE',
+        attendanceStatus: record.attendanceStatus
       };
     }));
   }, [allergyRecords]);
@@ -605,10 +608,39 @@ export const AllergyDietaryManagementTab: React.FC = () => {
                             <Building className="h-3.5 w-3.5 text-slate-400" />
                             {item.roomNumber}
                           </span>
-                          <span className="flex items-center gap-1 text-emerald-700 font-bold">
-                            <Baby className="h-3.5 w-3.5" />
-                            {item.isPresentToday ? 'Có mặt hôm nay' : 'Vắng mặt'}
-                          </span>
+                          {(() => {
+                            const status = item.attendanceStatus;
+                            if (status === 'LATE') {
+                              return (
+                                <span className="flex items-center gap-1 text-amber-700 font-bold">
+                                  <Baby className="h-3.5 w-3.5" />
+                                  Đi muộn (Có mặt)
+                                </span>
+                              );
+                            }
+                            if (status === 'PRESENT' || item.isPresentToday) {
+                              return (
+                                <span className="flex items-center gap-1 text-emerald-700 font-bold">
+                                  <Baby className="h-3.5 w-3.5" />
+                                  Có mặt hôm nay
+                                </span>
+                              );
+                            }
+                            if (status === 'NOT_MARKED' || !status) {
+                              return (
+                                <span className="flex items-center gap-1 text-slate-500 font-semibold">
+                                  <Baby className="h-3.5 w-3.5" />
+                                  Chưa điểm danh
+                                </span>
+                              );
+                            }
+                            return (
+                              <span className="flex items-center gap-1 text-rose-600 font-bold">
+                                <Baby className="h-3.5 w-3.5" />
+                                Vắng mặt
+                              </span>
+                            );
+                          })()}
                         </div>
 
                         {/* Badges Dị nguyên */}
