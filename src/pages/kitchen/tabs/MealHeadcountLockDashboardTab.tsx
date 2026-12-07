@@ -53,25 +53,25 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
   // Modal Khóa Thủ Công
   const [isLockConfirmModalOpen, setIsLockConfirmModalOpen] = useState(false);
 
-  // Trạng thái đếm ngược mốc 08:30:00 AM
+  // Trạng thái đếm ngược đến hạn cập nhật 09:00 AM
   const [timeRemaining, setTimeRemaining] = useState<string>('00:00:00');
-  const [isPast0830, setIsPast0830] = useState<boolean>(false);
+  const [isPast0900, setIsPast0900] = useState<boolean>(false);
 
-  // Tính toán thời gian đếm ngược đến 08:30 AM (hoặc mốc gia hạn)
+  // Tính toán thời gian còn lại để cập nhật snapshot
   useEffect(() => {
     const updateCountdown = () => {
       const now = new Date();
       const cutoff = new Date();
 
-      cutoff.setHours(8, 30, 0, 0);
+      cutoff.setHours(9, 0, 0, 0);
 
       const diff = cutoff.getTime() - now.getTime();
 
       if (diff <= 0) {
         setTimeRemaining('00:00:00');
-        setIsPast0830(true);
+        setIsPast0900(true);
       } else {
-        setIsPast0830(false);
+        setIsPast0900(false);
         const hours = Math.floor(diff / (1000 * 60 * 60));
         const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
         const seconds = Math.floor((diff % (1000 * 60)) / 1000);
@@ -100,7 +100,7 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
       const res: any = await kitchenApi.getMealHeadcounts(date);
       return res?.data ?? res;
     },
-    // Tự động làm mới mỗi 30 giây theo thời gian thực (kể cả sau 08:30 để cập nhật trẻ đi muộn)
+    // Tự động làm mới mỗi 30 giây theo thời gian thực.
     refetchInterval: 30000,
     refetchOnWindowFocus: true
   });
@@ -142,7 +142,7 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
     });
   }, [classBreakdowns, filterAgeGroup, searchKeyword]);
 
-  // Kiểm tra xem có lớp nào chưa chốt lúc 08:30 không (chỉ xét các lớp có học sinh sĩ số > 0)
+  // Kiểm tra xem có lớp nào chưa hoàn tất điểm danh để cảnh báo.
   const pendingClasses = classBreakdowns.filter((c) => !c.attendanceFinalized && (c.totalEnrolled || 0) > 0);
 
   const isActuallyLocked = Boolean(snapshotData?.isLocked);
@@ -224,7 +224,7 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
               )}
 
               <span className="text-xs text-emerald-200/80 bg-white/10 px-3 py-1 rounded-full">
-                Mốc vận hành: 08:30:00 AM
+                Hạn cập nhật: 09:00 AM
               </span>
 
             </div>
@@ -236,24 +236,26 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
               <span className="text-xs sm:text-sm text-emerald-100/90 font-medium">
                 {isActuallyLocked
                   ? 'Đã lưu chốt suất ăn. Số liệu bảng vẫn cập nhật trực tiếp theo điểm danh thời gian thực.'
-                  : isPast0830
-                  ? 'Đã qua mốc 08:30 AM (hệ thống tự khóa lúc 08:30 mỗi ngày). Có thể cập nhật suất ăn bất kỳ lúc nào.'
-                  : 'Thời gian còn lại đến mốc tự động khóa 08:30 AM.'}
+                  : isPast0900
+                  ? 'Đã quá 09:00 AM. Snapshot suất ăn hôm nay đã khóa và không thể cập nhật thêm.'
+                  : 'Thời gian còn lại để cập nhật snapshot trước 09:00 AM.'}
               </span>
             </div>
 
             <p className="text-xs text-emerald-100/70 max-w-2xl leading-relaxed">
-              Sĩ số báo ăn hiển thị theo thời gian thực trực tiếp từ dữ liệu điểm danh (attendance). Hệ thống tự động khóa 1 lần lúc 08:30 AM hằng ngày; trước hoặc sau 08:30 vẫn có thể bấm Cập nhật suất ăn không giới hạn số lần.
+              Bếp có thể cập nhật snapshot suất ăn nhiều lần trước 09:00 AM. Hệ thống tự động khóa lúc 09:00; sau thời điểm này không thể cập nhật snapshot trong ngày.
             </p>
           </div>
 
           {/* Cụm Phải: Nút Thao tác Bếp & Ban Giám Hiệu */}
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
-            {/* Nút Cập Nhật Suất Ăn (không giới hạn số lần, cả trước và sau 08:30) */}
+            {/* Chỉ cho cập nhật snapshot trước 09:00 */}
             {isKitchenOrBgh && !isLoading && !isError && (
               <button
                 onClick={() => setIsLockConfirmModalOpen(true)}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#E5A93C] px-5 py-3 text-sm font-bold text-[#1E4D40] shadow-lg shadow-amber-900/20 hover:bg-[#d99d30] active:scale-95 transition-all min-h-[44px] cursor-pointer"
+                disabled={isPast0900}
+                title={isPast0900 ? 'Đã quá 09:00, không thể cập nhật snapshot hôm nay' : undefined}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#E5A93C] px-5 py-3 text-sm font-bold text-[#1E4D40] shadow-lg shadow-amber-900/20 hover:bg-[#d99d30] active:scale-95 transition-all min-h-[44px] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="h-4 w-4" />
                 <span>Cập nhật suất ăn</span>
@@ -431,7 +433,7 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
               Bảng Phân Bổ Suất Ăn Chi Tiết Từng Lớp Học ({filteredClasses.length} lớp)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Cập nhật trực tiếp từ điểm danh thời gian thực và đơn xin nghỉ học nộp trước 08:30
+              Cập nhật trực tiếp từ điểm danh thời gian thực và đơn xin nghỉ học
             </p>
           </div>
           <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full">
@@ -535,13 +537,13 @@ export const MealHeadcountLockDashboardTab: React.FC<MealHeadcountLockDashboardT
                       </td>
 
                       <td className="py-3.5 px-4 text-center">
-                        {isPast0830 || isActuallyLocked ? (
+                        {isPast0900 ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
                             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                             <span>Đã chốt sổ</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold animate-pulse" title="Đang trong khung giờ nhận điểm danh trước 08:30">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold animate-pulse" title="Còn thời gian cập nhật trước 09:00">
                             <Clock className="h-3.5 w-3.5 text-blue-600" />
                             <span>Đang điểm danh</span>
                           </span>

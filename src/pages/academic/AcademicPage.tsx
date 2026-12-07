@@ -27,6 +27,7 @@ import {
   ClipboardList,
   Bus,
   Utensils,
+  Clock,
 } from 'lucide-react';
 import AcademicYearsPage from './years/AcademicYearsPage';
 import { BusRegistrationApprovalTab } from './tabs/BusRegistrationApprovalTab';
@@ -53,6 +54,7 @@ import { AnnouncementManagementTab } from './tabs/AnnouncementManagementTab';
 import { SurveyManagementTab } from './tabs/SurveyManagementTab';
 import { MedicalBulletinTab } from './tabs/MedicalBulletinTab';
 import { EquipmentWithIncidentsTab } from './tabs/EquipmentWithIncidentsTab';
+import { LateCareAssignmentTab } from './tabs/LateCareAssignmentTab';
 
 export type AcademicTabKey =
   | 'lesson_plans'
@@ -80,7 +82,8 @@ export type AcademicTabKey =
   | 'medical_bulletins'
   | 'bus_registrations'
   | 'meal_registrations'
-  | 'extracurricular_registrations';
+  | 'extracurricular_registrations'
+  | 'late_care_assignments';
 
 interface TabMeta {
   title: string;
@@ -206,6 +209,12 @@ const TAB_META: Record<AcademicTabKey, TabMeta> = {
     icon: Award,
     badge: 'Phân Công CLB',
   },
+  late_care_assignments: {
+    title: 'Phân Công Giáo Viên Trông Muộn Theo Tuần',
+    description: 'Lập lịch giáo viên trực trông muộn theo từng thứ trong tuần và gửi thông báo tới giáo viên sau khi phân công.',
+    icon: Clock,
+    badge: 'Trông Muộn',
+  },
   equipment: {
     title: 'Quản Lý Danh Mục Thiết Bị & Đồ Chơi Mầm Non',
     description: 'Khai báo mã định danh tài sản duy nhất, phân bổ giáo cụ về phòng học và thực hiện điều chuyển thiết bị an toàn giữa các phòng.',
@@ -283,6 +292,7 @@ export const AcademicPage: React.FC = () => {
       if (param === 'equipment' || param === 'equipment-inventories') return 'equipment';
       if (param === 'health-reports' || param === 'health_reports' || param === 'health') return 'health_reports';
       if (param === 'club-assignments' || param === 'club_assignments' || param === 'clubs') return 'club_assignments';
+      if (param === 'late-care-assignments' || param === 'late_care_assignments') return 'late_care_assignments';
       if (param === 'announcements' || param === 'announcement') return 'announcements';
       if (param === 'surveys' || param === 'survey') return 'surveys';
       if (param === 'medical-bulletins' || param === 'medical_bulletins' || param === 'bulletins' || param === 'medical') return 'medical_bulletins';
@@ -308,6 +318,7 @@ export const AcademicPage: React.FC = () => {
     if (location.pathname === '/academic/lesson-plan-approvals') return 'lesson_plan_approvals';
     if (location.pathname === '/academic/health-reports') return 'health_reports';
     if (location.pathname === '/academic/club-assignments') return 'club_assignments';
+    if (location.pathname === '/academic/late-care-assignments') return 'late_care_assignments';
     if (location.pathname === '/academic/equipment') return 'equipment';
     if (location.pathname === '/academic/announcements') return 'announcements';
     if (location.pathname === '/academic/surveys') return 'surveys';
@@ -444,6 +455,7 @@ export const AcademicPage: React.FC = () => {
         {activeTab === 'classroom_equipment' && <ClassroomEquipmentTab />}
         {activeTab === 'health_reports' && <HealthReportTab />}
         {activeTab === 'club_assignments' && <ClubAssignmentTab />}
+        {activeTab === 'late_care_assignments' && <LateCareAssignmentTab />}
         {activeTab === 'equipment' && <EquipmentWithIncidentsTab />}
         {activeTab === 'moet_attendance' && <MoetAttendanceReportTab />}
         {activeTab === 'year_archival' && <YearEndArchivalTab />}

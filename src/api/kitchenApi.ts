@@ -3,6 +3,7 @@ import {
   KitchenDailySummary,
   WeeklyMenu,
   MealHeadcountSnapshot,
+  BreakfastHeadcountSnapshot,
   LockHeadcountRequest,
   FoodSampleRetention,
   FoodSampleCreatePayload,
@@ -27,6 +28,11 @@ export const kitchenApi = {
   getMealHeadcounts: (date?: string) => {
     const query = date ? `?date=${date}` : '';
     return axiosClient.get<MealHeadcountSnapshot>(`/kitchen/meal-headcounts${query}`);
+  },
+
+  getBreakfastSnapshot: (date?: string) => {
+    const query = date ? `?date=${date}` : '';
+    return axiosClient.get<BreakfastHeadcountSnapshot>(`/kitchen/breakfast-snapshots${query}`);
   },
 
   // Lưu snapshot số học sinh có mặt theo lớp

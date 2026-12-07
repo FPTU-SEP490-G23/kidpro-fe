@@ -540,6 +540,14 @@ export const App: React.FC = () => {
             }
           />
           <Route
+            path="/academic/late-care-assignments"
+            element={
+              <ProtectedRoute allowedRoles={['GIAO_VU']}>
+                <AcademicPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/academic/equipment"
             element={
               <ProtectedRoute allowedRoles={['GIAO_VU', 'BGH', 'SYSTEM_ADMIN']}>

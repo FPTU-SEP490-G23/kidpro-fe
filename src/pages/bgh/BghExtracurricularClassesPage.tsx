@@ -22,9 +22,14 @@ import extracurricularApi, {
 } from '../../api/extracurricularApi';
 import { facilityClassroomApi, FacilityClassroom } from '../../api/facilityClassroomApi';
 import academicYearApi from '../../api/academicYearApi';
-import { busManagementApi } from '../../api/busManagementApi';
-import { TeacherOption } from '../../types/bus.types';
+import { teachingAssignmentApi } from '../../api/teachingAssignmentApi';
 import type { AcademicYear } from '../../types/academicYear.types';
+
+type ClubTeacherOption = {
+  staffId: string;
+  fullName: string;
+  phoneNumber?: string;
+};
 
 const CLUB_DAYS = [
   { value: '2', label: 'Thứ 2' },
@@ -135,7 +140,7 @@ export const BghExtracurricularClassesPage: React.FC = () => {
   const [classes, setClasses] = useState<ExtracurricularClassDto[]>([]);
   const [classrooms, setClassrooms] = useState<FacilityClassroom[]>([]);
   const [activeAcademicYear, setActiveAcademicYear] = useState<AcademicYear | null>(null);
-  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [teachers, setTeachers] = useState<ClubTeacherOption[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Modal Create
@@ -179,13 +184,18 @@ export const BghExtracurricularClassesPage: React.FC = () => {
         extracurricularApi.getClasses(),
         facilityClassroomApi.getAllClassrooms(),
         academicYearApi.getActiveAcademicYear(),
-        busManagementApi.getTeacherOptions(),
+        teachingAssignmentApi.getAvailableTeachers(),
       ]);
       setClasses(Array.isArray(clsRes) ? clsRes : ((clsRes as any)?.data || []));
       setClassrooms(roomRes || []);
       setActiveAcademicYear(activeYear);
       setFormData((prev) => ({ ...prev, academicYearId: activeYear?.id || '' }));
-      setTeachers(Array.isArray(teachersRes) ? teachersRes : []);
+      setTeachers((Array.isArray(teachersRes) ? teachersRes : [])
+        .filter((teacher) => teacher.role === 'TEACHER' || teacher.role === 'GIAO_VIEN')
+        .map((teacher) => ({
+          staffId: teacher.id,
+          fullName: teacher.fullName,
+        })));
     } catch (err: any) {
       console.error('Lỗi khi tải dữ liệu CLB ngoại khóa:', err);
     } finally {

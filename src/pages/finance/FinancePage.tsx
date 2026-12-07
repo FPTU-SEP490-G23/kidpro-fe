@@ -8,6 +8,7 @@ import {
   QrCode,
   Banknote,
   BarChart3,
+  Clock,
 } from 'lucide-react';
 import { FeeCatalogTab } from './tabs/FeeCatalogTab';
 import { DiscountPolicyTab } from './tabs/DiscountPolicyTab';
@@ -16,6 +17,7 @@ import { TuitionSummaryTab } from './tabs/TuitionSummaryTab';
 import { InvoiceIssuanceTab } from './tabs/InvoiceIssuanceTab';
 import { CashReceiptsTab } from './tabs/CashReceiptsTab';
 import { RevenueReportTab } from './tabs/RevenueReportTab';
+import { LateCareCompensationTab } from './tabs/LateCareCompensationTab';
 import { useAuth } from '../../contexts/AuthContext';
 
 export type FinanceTabKey =
@@ -26,6 +28,7 @@ export type FinanceTabKey =
   | 'invoice-issuance'
   | 'cash-receipts'
   | 'revenue-report'
+  | 'late-care-compensation'
   | 'fee-configs'
   | 'billing-engine'
   | 'bulk-issuance'
@@ -74,6 +77,11 @@ const TAB_META: Record<string, TabMeta> = {
     title: 'Báo cáo Doanh thu & Công nợ Quá hạn',
     description: 'Theo dõi tiến độ hoàn thành thu học phí toàn trường, biểu đồ phân tích và danh sách phụ huynh nợ quá hạn (màn hình chung với BGH).',
     icon: BarChart3,
+  },
+  'late-care-compensation': {
+    title: 'Tính Tiền Công Trông Muộn',
+    description: 'Chọn tháng để tổng hợp phí đón muộn theo từng ngày và giáo viên được phân công trông trẻ.',
+    icon: Clock,
   },
 };
 
@@ -151,6 +159,7 @@ export const FinancePage: React.FC = () => {
         {activeTab === 'invoice-issuance' && <InvoiceIssuanceTab />}
         {activeTab === 'cash-receipts' && <CashReceiptsTab />}
         {activeTab === 'revenue-report' && <RevenueReportTab />}
+        {activeTab === 'late-care-compensation' && <LateCareCompensationTab />}
       </div>
     </div>
   );

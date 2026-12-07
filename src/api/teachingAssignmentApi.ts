@@ -15,7 +15,22 @@ export interface TeachingAssignmentItem {
   rejectionReason?: string;
 }
 
+export interface AvailableTeacherOption {
+  id: string;
+  fullName: string;
+  role: string;
+  status: string;
+}
+
 export const teachingAssignmentApi = {
+  getAvailableTeachers: async (academicYearId?: string): Promise<AvailableTeacherOption[]> => {
+    const res: any = await axiosClient.get('/teacher-assignments/available-teachers', {
+      params: academicYearId ? { academicYearId } : {},
+    });
+    const payload = res?.data ?? res;
+    return Array.isArray(payload) ? payload : [];
+  },
+
   // Lấy danh sách phân công giảng dạy cần duyệt
   getApprovals: async (status: string = 'ALL'): Promise<TeachingAssignmentItem[]> => {
     const res: any = await axiosClient.get(`/bgh/teaching-assignments/approvals?status=${status}`);

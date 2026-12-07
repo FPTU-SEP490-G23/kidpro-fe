@@ -10,6 +10,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { MealHeadcountLockDashboardTab } from './tabs/MealHeadcountLockDashboardTab';
+import { BreakfastSnapshotPanel } from './tabs/BreakfastSnapshotPanel';
 import { AllergyDietaryManagementTab } from './tabs/AllergyDietaryManagementTab';
 import { WeeklyMenuPlanningTab } from './tabs/WeeklyMenuPlanningTab';
 import { FoodSafetyThreeStepInspectionTab } from './tabs/FoodSafetyThreeStepInspectionTab';
@@ -25,7 +26,7 @@ interface TabMeta {
 
 const TAB_META: Record<KitchenTabKey, TabMeta> = {
   portions: {
-    title: 'Dashboard Khóa Số Suất Ăn 08:30 AM',
+    title: 'Dashboard Chốt Số Suất Ăn 09:00 AM',
     description: 'Chốt sĩ số bán trú thực tế mỗi sáng từ giáo viên để bộ phận bếp định lượng khẩu phần và xuất kho thực phẩm.',
     icon: Clock,
   },
@@ -119,7 +120,10 @@ export const KitchenPage: React.FC = () => {
       <div className="bg-transparent">
         {/* Phân hệ 1:  - Theo dõi Dashboard Khóa số Suất ăn 08:30 */}
         {activeTab === 'portions' && (
-          <MealHeadcountLockDashboardTab selectedDate={selectedDate} />
+          <div className="space-y-6">
+            <MealHeadcountLockDashboardTab selectedDate={selectedDate} />
+            <BreakfastSnapshotPanel />
+          </div>
         )}
 
         {/* Phân hệ 2:  - Quản lý Dị ứng Thực phẩm & Chế độ Ăn riêng */}

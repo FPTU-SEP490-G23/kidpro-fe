@@ -119,6 +119,22 @@ export interface LockHeadcountRequest {
   forceLock?: boolean;
 }
 
+export interface BreakfastHeadcountSnapshot {
+  date: string;
+  snapshotAvailable: boolean;
+  savedAt?: string | null;
+  totalRegistered: number;
+  totalLeaveBefore0700: number;
+  totalMealsToPrepare: number;
+  classBreakdowns: {
+    classId: string;
+    className: string;
+    registeredCount: number;
+    leaveBefore0700Count: number;
+    mealCount: number;
+  }[];
+}
+
 // ==========================================
 // QUẢN LÝ DỊ ỨNG & CHẾ ĐỘ ĂN RIÊNG (ALLERGY DIETS)
 // ==========================================
