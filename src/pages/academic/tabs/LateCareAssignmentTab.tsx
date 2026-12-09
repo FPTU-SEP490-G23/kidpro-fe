@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Save, Users } from 'lucide-react';
-import { lateCareApi, LateCareTeacherOption, LateCareWeekSchedule } from '../../../api/lateCareApi';
+import { CalendarDays, Check, ClipboardList, Save, Users, X } from 'lucide-react';
+import { lateCareApi, LateCareRequest, LateCareTeacherOption, LateCareWeekSchedule } from '../../../api/lateCareApi';
 import { toLocalDateStr } from '../../../utils/dateUtils';
 
 const WEEKDAYS = [
@@ -27,6 +27,9 @@ export const LateCareAssignmentTab: React.FC = () => {
   const [weekStartDate, setWeekStartDate] = useState(currentMonday);
   const [selectedTeachers, setSelectedTeachers] = useState<Record<number, string>>({});
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showRequests, setShowRequests] = useState(false);
+  const [rejectingRequestId, setRejectingRequestId] = useState<number | null>(null);
+  const [reviewNote, setReviewNote] = useState('');
 
   const teachersQuery = useQuery<LateCareTeacherOption[]>({
     queryKey: ['late-care-teachers'],
@@ -35,6 +38,16 @@ export const LateCareAssignmentTab: React.FC = () => {
   const scheduleQuery = useQuery<LateCareWeekSchedule>({
     queryKey: ['late-care-week', weekStartDate],
     queryFn: () => lateCareApi.getWeek(weekStartDate),
+  });
+  const weekEndDate = useMemo(() => {
+    const end = new Date(`${weekStartDate}T12:00:00`);
+    end.setDate(end.getDate() + 6);
+    return toLocalDateStr(end);
+  }, [weekStartDate]);
+  const requestsQuery = useQuery<LateCareRequest[]>({
+    queryKey: ['late-care-requests', weekStartDate, weekEndDate],
+    queryFn: () => lateCareApi.getPendingRequests(weekStartDate, weekEndDate),
+    enabled: showRequests,
   });
 
   useEffect(() => {
@@ -57,6 +70,25 @@ export const LateCareAssignmentTab: React.FC = () => {
     onError: (error: any) => setMessage({
       type: 'error',
       text: error?.response?.data?.message || error?.message || 'Không thể lưu lịch phân công.',
+    }),
+  });
+  const reviewMutation = useMutation({
+    mutationFn: (input: { requestId: number; decision: 'APPROVED' | 'REJECTED'; reviewNote?: string }) =>
+      lateCareApi.reviewRequest(input.requestId, input.decision, input.reviewNote),
+    onSuccess: async (_result, variables) => {
+      setMessage({
+        type: 'success',
+        text: variables.decision === 'APPROVED'
+          ? 'Đã duyệt đơn và thông báo cho giáo viên.'
+          : 'Đã từ chối đơn và thông báo cho giáo viên.',
+      });
+      setRejectingRequestId(null);
+      setReviewNote('');
+      await queryClient.invalidateQueries({ queryKey: ['late-care-requests', weekStartDate] });
+    },
+    onError: (error: any) => setMessage({
+      type: 'error',
+      text: error?.response?.data?.message || error?.message || 'Không thể xử lý đơn đăng ký.',
     }),
   });
 
@@ -148,6 +180,106 @@ export const LateCareAssignmentTab: React.FC = () => {
             {saveMutation.isPending ? 'Đang lưu...' : 'Lưu phân công tuần'}
           </button>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <ClipboardList className="h-5 w-5 text-emerald-700" />
+              Đơn đăng ký đón muộn
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">Xem và xử lý đơn trong tuần đang chọn.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowRequests((open) => !open)}
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-700 px-4 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
+          >
+            <ClipboardList className="h-4 w-4" />
+            {showRequests ? 'Ẩn đơn đăng ký' : 'Xem đơn đăng ký'}
+          </button>
+        </div>
+
+        {showRequests && (
+          <div className="mt-4 space-y-3">
+            {requestsQuery.isLoading && <p className="text-sm text-slate-500">Đang tải đơn đăng ký...</p>}
+            {requestsQuery.isError && (
+              <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+                Không tải được đơn đăng ký đón muộn.
+              </p>
+            )}
+            {!requestsQuery.isLoading && !requestsQuery.isError && (requestsQuery.data?.length ?? 0) === 0 && (
+              <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+                Không có đơn nào đang chờ duyệt trong tuần này.
+              </p>
+            )}
+            {requestsQuery.data?.map((request) => (
+              <article key={request.requestId} className="rounded-xl border border-slate-200 p-4">
+                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                  <div>
+                    <p className="font-bold text-slate-900">{request.studentName}</p>
+                    <p className="mt-1 text-sm text-slate-600">
+                      {request.className || 'Chưa xếp lớp'} · {request.requestDate} · GV: {request.teacherName}
+                    </p>
+                    {request.note && <p className="mt-2 text-sm text-slate-700">Ghi chú: {request.note}</p>}
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      disabled={reviewMutation.isPending}
+                      onClick={() => reviewMutation.mutate({ requestId: request.requestId, decision: 'APPROVED' })}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-emerald-700 px-3 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      <Check className="h-4 w-4" /> Duyệt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewMutation.isPending}
+                      onClick={() => {
+                        setRejectingRequestId(request.requestId);
+                        setReviewNote('');
+                      }}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-300 px-3 text-sm font-bold text-rose-700 disabled:opacity-50"
+                    >
+                      <X className="h-4 w-4" /> Từ chối
+                    </button>
+                  </div>
+                </div>
+                {rejectingRequestId === request.requestId && (
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      value={reviewNote}
+                      onChange={(event) => setReviewNote(event.target.value)}
+                      placeholder="Nhập lý do từ chối"
+                      className="min-h-10 flex-1 rounded-lg border border-slate-300 px-3 text-sm"
+                      maxLength={500}
+                    />
+                    <button
+                      type="button"
+                      disabled={!reviewNote.trim() || reviewMutation.isPending}
+                      onClick={() => reviewMutation.mutate({
+                        requestId: request.requestId,
+                        decision: 'REJECTED',
+                        reviewNote: reviewNote.trim(),
+                      })}
+                      className="min-h-10 rounded-lg bg-rose-700 px-4 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      Xác nhận từ chối
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRejectingRequestId(null)}
+                      className="min-h-10 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

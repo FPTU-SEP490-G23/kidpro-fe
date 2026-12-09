@@ -18,6 +18,19 @@ export interface LateCareWeekSchedule {
   days: LateCareDayAssignment[];
 }
 
+export interface LateCareRequest {
+  requestId: number;
+  studentId: string;
+  studentName: string;
+  studentCode: string;
+  className?: string | null;
+  teacherName: string;
+  requestDate: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  note?: string | null;
+  reviewNote?: string | null;
+}
+
 export const lateCareApi = {
   getTeachers: async (): Promise<LateCareTeacherOption[]> => {
     const response: any = await axiosClient.get('/late-care/assignments/teachers');
@@ -35,6 +48,25 @@ export const lateCareApi = {
     const response: any = await axiosClient.put('/late-care/assignments', {
       weekStartDate,
       days,
+    });
+    return response?.data ?? response;
+  },
+
+  getPendingRequests: async (fromDate: string, toDate: string): Promise<LateCareRequest[]> => {
+    const response: any = await axiosClient.get('/late-care/requests', {
+      params: { fromDate, toDate },
+    });
+    return response?.data ?? response ?? [];
+  },
+
+  reviewRequest: async (
+    requestId: number,
+    decision: 'APPROVED' | 'REJECTED',
+    reviewNote?: string,
+  ): Promise<LateCareRequest> => {
+    const response: any = await axiosClient.patch(`/late-care/requests/${requestId}/review`, {
+      decision,
+      reviewNote,
     });
     return response?.data ?? response;
   },
