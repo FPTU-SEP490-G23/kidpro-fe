@@ -55,6 +55,25 @@ const getAverageScore = (evaluation: DevelopmentEvaluationDto): number | null =>
   return scores.reduce<number>((sum, score) => sum + (score ?? 0), 0) / scores.length;
 };
 
+const isStatusText = (v?: string) => !!v && /^(đạt|dat|cần rèn|can ren)/i.test(v.trim());
+const isStatusPass = (v?: string) => !!v && /^(đạt|dat)$/i.test(v.trim());
+
+/** Kết quả phiếu: thang điểm 10 dùng điểm TB; phiếu Đạt/Cần rèn luyện đạt khi cả 5 lĩnh vực Đạt. */
+const resultOf = (ev: DevelopmentEvaluationDto, threshold: number): { average: number | null; label: string } => {
+  const raw = [ev.physicalScore, ev.cognitiveScore, ev.languageScore, ev.socialEmotionalScore, ev.aestheticScore];
+  if (raw.some(isStatusText)) {
+    return { average: null, label: raw.every(isStatusPass) ? 'Đạt' : 'Chưa đạt' };
+  }
+  const average = getAverageScore(ev);
+  return { average, label: average === null ? 'Chưa đủ dữ liệu' : average > threshold ? 'Đạt' : 'Chưa đạt' };
+};
+
+const PERIOD_OPTIONS = [
+  { value: 'ALL', label: 'Cả năm học' },
+  { value: 'HK1', label: 'Tổng kết Học kỳ I' },
+  { value: 'HK2', label: 'Tổng kết Học kỳ II' },
+];
+
 const isEvaluationPassed = (evaluation: DevelopmentEvaluationDto, threshold: number): boolean => {
   const average = getAverageScore(evaluation);
   return average !== null && average > threshold;
@@ -63,6 +82,7 @@ const isEvaluationPassed = (evaluation: DevelopmentEvaluationDto, threshold: num
 export const BghDevelopmentQualityReportPage: React.FC = () => {
   const [activeYears, setActiveYears] = useState<AcademicYear[]>([]);
   const [selectedYearId, setSelectedYearId] = useState<string>('');
+  const [selectedPeriod, setSelectedPeriod] = useState<string>('HK1');
   const [report, setReport] = useState<DevelopmentQualityReportDto | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [exporting, setExporting] = useState<boolean>(false);
@@ -120,7 +140,7 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
     const map = new Map<string, string>();
     classesList.forEach((c) => {
       if (c.classId) {
-        const tName = (c as any).mainTeacherName || (c as any).teacherName || (c as any).homeroomTeacher || 'Cô Nguyễn Thị Hoa';
+        const tName = (c as any).mainTeacherName || (c as any).teacherName || (c as any).homeroomTeacher || '';
         map.set(c.classId, tName);
       }
     });
@@ -128,15 +148,22 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
   }, [classesList]);
 
   // 3. Tải báo cáo tổng quan
-  const fetchReport = async (): Promise<boolean> => {
+  const fetchReport = async (showToast = false): Promise<boolean> => {
     try {
       setLoading(true);
       setToastMsg(null);
       const res: any = await developmentQualityReportApi.getReport({
         academicYear: selectedAcademicYearName,
+        period: selectedPeriod,
       });
       const data: DevelopmentQualityReportDto = res?.data || res;
       setReport(data);
+      if (showToast) {
+        setToastMsg({
+          type: 'success',
+          text: `MSG-273: Đã tải lại dữ liệu báo cáo chất lượng ${PERIOD_OPTIONS.find((p) => p.value === selectedPeriod)?.label || ''} năm học ${selectedAcademicYearName} (chỉ tính phiếu đã được BGH phê duyệt).`,
+        });
+      }
       return true;
     } catch (err: any) {
       console.error('Lỗi khi tải báo cáo chất lượng trẻ:', err);
@@ -152,7 +179,8 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
 
   useEffect(() => {
     fetchReport();
-  }, [selectedYearId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedYearId, selectedPeriod]);
 
   useEffect(() => {
     setThresholdInput(String(passingThreshold));
@@ -189,7 +217,7 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
 
   // 4. Khi BGH bấm vào 1 lớp để xem danh sách học sinh do giáo viên gửi lên
   const handleSelectClass = async (cls: ClassQualityStatsDto) => {
-    const teacher = classTeacherMap.get(cls.classId) || 'Cô Giáo Viên Phụ Trách';
+    const teacher = classTeacherMap.get(cls.classId) || 'Chưa phân công';
     setSelectedClassForDetail({
       classId: cls.classId,
       className: cls.className,
@@ -201,6 +229,8 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
       const res = await developmentEvaluationApi.getEvaluations({
         classId: cls.classId,
         academicYear: selectedAcademicYearName,
+        period: selectedPeriod,
+        status: 'APPROVED',
         enrolledOnly: true,
       });
       const data = Array.isArray(res) ? res : ((res as any)?.data || []);
@@ -220,17 +250,21 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
 
       const res = await developmentEvaluationApi.getEvaluations({
         academicYear: selectedAcademicYearName,
+        period: selectedPeriod,
+        status: 'APPROVED',
         enrolledOnly: true,
       });
       const exportData: DevelopmentEvaluationDto[] = Array.isArray(res)
         ? res
         : ((res as any)?.data || []);
       const activeYearName = selectedAcademicYearName;
+      const periodLabel = PERIOD_OPTIONS.find((p) => p.value === selectedPeriod)?.label || '';
       const threshold = report?.passingThreshold ?? DEFAULT_PASSING_THRESHOLD;
 
       // Xây dựng nội dung CSV với UTF-8 BOM để Excel hiển thị tiếng Việt hoàn hảo
       const headers = [
         'Niên Khóa',
+        'Kỳ Đánh Giá',
         'Lớp Học',
         'Giáo Viên Chủ Nhiệm',
         'Mã Học Sinh',
@@ -250,10 +284,11 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
       if (exportData.length === 0) {
         rows.push([
           activeYearName,
+          periodLabel,
           '',
           '',
           '',
-          'Chưa có dữ liệu đánh giá',
+          'Chưa có phiếu đánh giá đã phê duyệt',
           '',
           '',
           '',
@@ -266,9 +301,11 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
       } else {
         exportData.forEach((ev) => {
           const tName = ev.teacherName || classTeacherMap.get(selectedClassForDetail?.classId || '') || 'Giáo viên chủ nhiệm';
-          const average = getAverageScore(ev);
+          const result = resultOf(ev, threshold);
+          const average = result.average;
           rows.push([
             `"${activeYearName}"`,
+            `"${ev.periodLabel || ev.evaluationPeriod || periodLabel}"`,
             `"${ev.className || selectedClassForDetail?.className || 'Lớp học'}"`,
             `"${tName}"`,
             `"${ev.studentCode || ''}"`,
@@ -279,7 +316,7 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
             `"${ev.socialEmotionalScore || ''}"`,
             `"${ev.aestheticScore || ''}"`,
             `"${average === null ? '' : average.toFixed(1)}"`,
-            `"${average === null ? 'Chưa đủ dữ liệu' : average > threshold ? 'Đạt' : 'Chưa đạt'}"`,
+            `"${result.label}"`,
           ].join(','));
         });
       }
@@ -289,7 +326,7 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `Bao_Cao_Chat_Luong_Tre_${activeYearName}.csv`);
+      link.setAttribute('download', `Bao_Cao_Chat_Luong_Tre_${activeYearName}_${selectedPeriod}.csv`);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -297,7 +334,7 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
 
       setToastMsg({
         type: 'success',
-        text: 'Xuất file Excel báo cáo chất lượng trẻ thành công!'
+        text: `MSG-274: Xuất file báo cáo chất lượng trẻ thành công (${exportData.length} phiếu đã phê duyệt).`
       });
     } catch (err: any) {
       console.error('Lỗi xuất báo cáo:', err);
@@ -387,8 +424,21 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
             </select>
           </div>
 
+          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold">
+            <span className="text-slate-500 mr-1.5">Kỳ:</span>
+            <select
+              value={selectedPeriod}
+              onChange={(e) => setSelectedPeriod(e.target.value)}
+              className="bg-transparent border-none text-[#275A4E] font-bold focus:outline-none cursor-pointer"
+            >
+              {PERIOD_OPTIONS.map((p) => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+
           <button
-            onClick={fetchReport}
+            onClick={() => fetchReport(true)}
             disabled={loading}
             className="p-2.5 text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-xl transition cursor-pointer"
             title="Tải lại dữ liệu"
@@ -403,7 +453,7 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
             className="flex items-center space-x-2 bg-[#275A4E] hover:bg-[#1E4D40] text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
-            <span>{exporting ? 'Đang xuất...' : 'Xuất File Excel'}</span>
+            <span>{exporting ? 'Đang xuất...' : 'Xuất File Excel (CSV)'}</span>
           </button>
         </div>
       </div>
@@ -566,7 +616,9 @@ export const BghDevelopmentQualityReportPage: React.FC = () => {
                   {report?.classStats?.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="text-center py-10 text-gray-400">
-                        Không có lớp nào có học sinh ENROLLED trong niên khóa này.
+                        Chưa có phiếu đánh giá nào được Ban Giám hiệu phê duyệt trong kỳ này.
+                        <br />
+                        <span className="text-xs">Báo cáo chỉ tổng hợp phiếu đã duyệt — vào tab "Duyệt Phiếu Đánh Giá" để phê duyệt phiếu giáo viên gửi lên.</span>
                       </td>
                     </tr>
                   ) : (

@@ -631,6 +631,8 @@ export interface StudentDiscountDto {
   discountPercentage: number;
   discountAmount: number;
   appliedDate: string;
+  /** true = hệ thống tự gán (ưu đãi anh/chị em) */
+  autoAssigned?: boolean;
   message?: string;
 }
 

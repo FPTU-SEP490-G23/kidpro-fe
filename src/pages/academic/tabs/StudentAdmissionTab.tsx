@@ -136,8 +136,22 @@ function calculateAgeInMonths(dobStr: string, admissionDateStr?: string): number
 /**
  * Gợi ý khối lớp dựa trên số tháng tuổi (Quy tắc mầm non)
  */
+/** BR-011: phạm vi tuổi tiếp nhận mầm non (tháng tuổi tại ngày nhập học) — đồng bộ BE StudentServiceImpl */
+const MIN_ADMISSION_AGE_MONTHS = 18;
+const MAX_ADMISSION_AGE_MONTHS = 72;
+const AGE_RANGE_ERROR =
+  'Độ tuổi của trẻ không đáp ứng tiêu chí tuyển sinh của khối lớp này. (18-72 tháng)';
+const isAdmissionAgeValid = (months: number) =>
+  months >= MIN_ADMISSION_AGE_MONTHS && months <= MAX_ADMISSION_AGE_MONTHS;
+
+/** Các tác nhân dị ứng thực phẩm thường gặp để Giáo vụ tick nhanh khi tiếp nhận */
+const COMMON_ALLERGENS = ['Đậu phộng', 'Hải sản', 'Sữa bò', 'Trứng', 'Đậu nành', 'Lúa mì (gluten)'];
+
+const PHONE_REGEX = /^(0|\+?84)(3|5|7|8|9)[0-9]{8}$/;
+const CCCD_REGEX = /^\d{12}$/;
+
 function suggestGradeFromAge(months: number): GradeLevel | undefined {
-  if (months >= 12 && months < 36) return 'TODDLER';
+  if (months >= MIN_ADMISSION_AGE_MONTHS && months < 36) return 'TODDLER';
   if (months >= 36 && months < 48) return 'NURSERY';
   if (months >= 48 && months < 60) return 'KINDERGARTEN';
   if (months >= 60 && months <= 72) return 'PRE_K';
@@ -272,12 +286,14 @@ export const StudentAdmissionTab: React.FC = () => {
     classId: '',
     academicYearId: '',
     notes: '',
+    allergies: [],
     guardians: [
       {
         fullName: '',
         relationship: 'Bố',
         phoneNumber: '',
         email: '',
+        identityCardNumber: '',
         isPrimary: true,
         isAllowedPickup: true,
       },
@@ -351,8 +367,10 @@ export const StudentAdmissionTab: React.FC = () => {
       if (msg?.includes('khối lớp')) {
         // MSG-018: tuổi không phù hợp khối của lớp được chọn — giữ nguyên thông báo chi tiết từ BE
         error(msg);
-      } else if (code === 'MSG-018' || msg?.includes('MSG-018') || msg?.includes('12') || msg?.includes('72')) {
-        error('Độ tuổi của trẻ không thuộc phạm vi tiếp nhận mầm non (từ 12 đến 72 tháng tuổi).');
+      } else if (code === 'MSG-018' || msg?.includes('MSG-018')) {
+        error(AGE_RANGE_ERROR);
+      } else if (code === 'MSG-062' || msg?.includes('định danh khai sinh')) {
+        error('MSG-062: Học sinh với định danh khai sinh này đã được đăng ký trong hệ thống.');
       } else {
         error(msg || 'Lỗi khi tiếp nhận tạo mới hồ sơ học sinh.');
       }
@@ -375,7 +393,7 @@ export const StudentAdmissionTab: React.FC = () => {
       if (msg?.includes('khối lớp')) {
         error(msg);
       } else if (code === 'MSG-018' || msg?.includes('MSG-018')) {
-        error('Độ tuổi của trẻ không thuộc phạm vi tiếp nhận mầm non (từ 12 đến 72 tháng tuổi).');
+        error(AGE_RANGE_ERROR);
       } else {
         error(msg || 'Lỗi khi cập nhật hồ sơ học sinh.');
       }
@@ -416,10 +434,10 @@ export const StudentAdmissionTab: React.FC = () => {
       error('Vui lòng chọn ngày tháng năm sinh của trẻ.');
       return;
     }
-    // BR-011: Kiểm tra độ tuổi 12 - 72 tháng
+    // BR-011: Kiểm tra độ tuổi 18 - 72 tháng
     const months = calculateAgeInMonths(createForm.dateOfBirth, createForm.admissionDate);
-    if (months < 12 || months > 72) {
-      error('Độ tuổi của trẻ không thuộc phạm vi tiếp nhận mầm non (từ 12 đến 72 tháng tuổi). Hiện tại: ' + months + ' tháng.');
+    if (!isAdmissionAgeValid(months)) {
+      error(AGE_RANGE_ERROR + ' Hiện tại: ' + months + ' tháng.');
       return;
     }
     if (!createForm.address?.trim()) {
@@ -452,10 +470,23 @@ export const StudentAdmissionTab: React.FC = () => {
     }
 
     // SĐT là tùy chọn. Nếu nhập thì phải đúng định dạng 10 số
-    const phoneRegex = /(84|0[3|5|7|8|9])+([0-9]{8})\b/;
+    const phoneRegex = PHONE_REGEX;
     if (primary.phoneNumber && primary.phoneNumber.trim()) {
       if (!phoneRegex.test(primary.phoneNumber.trim())) {
-        error('Số điện thoại người giám hộ chính không hợp lệ (yêu cầu 10 chữ số chuẩn định dạng Việt Nam).');
+        error('Số điện thoại không hợp lệ (10 số chuẩn VN)');
+        return;
+      }
+    }
+
+    // CCCD/CMND của người giám hộ chính: bắt buộc khi tạo mới hồ sơ phụ huynh, gồm đúng 12 chữ số
+    if (!createForm.existingParentId) {
+      const cccd = (primary.identityCardNumber || '').trim();
+      if (!cccd) {
+        error('Vui lòng nhập Số CCCD/CMND của người giám hộ chính.');
+        return;
+      }
+      if (!CCCD_REGEX.test(cccd)) {
+        error('CCCD phải gồm 12 chữ số');
         return;
       }
     }
@@ -472,7 +503,7 @@ export const StudentAdmissionTab: React.FC = () => {
         return;
       }
       if (secondary.phoneNumber && secondary.phoneNumber.trim() && !phoneRegex.test(secondary.phoneNumber.trim())) {
-        error('Số điện thoại người giám hộ phụ không hợp lệ (yêu cầu 10 chữ số chuẩn định dạng Việt Nam).');
+        error('Số điện thoại người giám hộ phụ không hợp lệ (10 số chuẩn VN)');
         return;
       }
       if (primary.phoneNumber?.trim() && secondary.phoneNumber?.trim() && primary.phoneNumber.trim() === secondary.phoneNumber.trim()) {
@@ -492,6 +523,14 @@ export const StudentAdmissionTab: React.FC = () => {
   const handleSubmitCreate = () => {
     if (createForm.classId) {
       const cls = allClasses.find((c) => c.id === createForm.classId);
+      if (cls && !isClassApproved(cls)) {
+        error(`Lớp ${cls.name} chưa được Ban Giám Hiệu phê duyệt, chưa thể tiếp nhận học sinh.`);
+        return;
+      }
+      if (cls && isClassFull(cls)) {
+        error('Lớp học đã đạt sức chứa tối đa. Không thể tiếp nhận thêm.');
+        return;
+      }
       if (cls && !isAgeEligibleForGrade(createAgeMonths, cls.gradeLevel)) {
         error(
           `Độ tuổi của trẻ (${createAgeMonths} tháng) không phù hợp với lớp ${cls.name} (Khối ${getGradeShortName(cls.gradeLevel)}). Vui lòng chọn lớp khác hoặc để trống.`
@@ -501,6 +540,23 @@ export const StudentAdmissionTab: React.FC = () => {
     }
     createStudentMutation.mutate(createForm);
   };
+
+  // Lớp nhận học sinh phải đã được BGH phê duyệt và còn chỗ
+  const getClassEnrollment = (c: any): number =>
+    Number(c?.currentEnrollment ?? c?.currentCount ?? c?.studentCount ?? c?.currentStudents ?? 0);
+  const getClassMaxCapacity = (c: any): number => Number(c?.maxCapacity ?? 30);
+  const isClassApproved = (c: any): boolean => String(c?.status || '').toUpperCase() === 'APPROVED';
+  const isClassFull = (c: any): boolean => getClassEnrollment(c) >= getClassMaxCapacity(c);
+  const selectedCreateClass = allClasses.find((c) => c.id === createForm.classId);
+
+  const toggleAllergen = (allergen: string) => {
+    const current = createForm.allergies || [];
+    const next = current.includes(allergen)
+      ? current.filter((a) => a !== allergen)
+      : [...current, allergen];
+    setCreateForm({ ...createForm, allergies: next });
+  };
+  const [otherAllergen, setOtherAllergen] = useState('');
 
   // Handler mở modal sửa
   const handleOpenEditModal = (student: StudentItem) => {
@@ -537,8 +593,8 @@ export const StudentAdmissionTab: React.FC = () => {
     if (!editingStudent) return;
     if (editForm.dateOfBirth && editForm.admissionDate) {
       const months = calculateAgeInMonths(editForm.dateOfBirth, editForm.admissionDate);
-      if (months < 12 || months > 72) {
-        error('Độ tuổi của trẻ không thuộc phạm vi tiếp nhận mầm non (từ 12 đến 72 tháng tuổi).');
+      if (!isAdmissionAgeValid(months)) {
+        error(AGE_RANGE_ERROR);
         return;
       }
     }
@@ -764,6 +820,14 @@ export const StudentAdmissionTab: React.FC = () => {
                         <div className="text-[11px] font-bold text-emerald-700 mt-0.5">
                           {s.ageMonths} tháng tuổi
                         </div>
+                        {s.allergies && s.allergies.length > 0 && (
+                          <div
+                            className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold"
+                            title="Dị ứng thực phẩm"
+                          >
+                            Dị ứng: {s.allergies.join(', ')}
+                          </div>
+                        )}
                       </td>
 
                       {/* Cột 3: Giới tính */}
@@ -896,7 +960,7 @@ export const StudentAdmissionTab: React.FC = () => {
                   <span>Tiếp Nhận Hồ Sơ Học Sinh Mới</span>
                 </h3>
                 <p className="text-xs text-emerald-100/80">
-                  Cấp mã học sinh tự động & thẩm định độ tuổi mầm non (BR-011: 12 - 72 tháng)
+                  Cấp mã học sinh tự động & thẩm định độ tuổi mầm non (BR-011: 18 - 72 tháng)
                 </p>
               </div>
               <button
@@ -1022,7 +1086,7 @@ export const StudentAdmissionTab: React.FC = () => {
                   {createForm.dateOfBirth && (
                     <div
                       className={`p-3.5 rounded-xl border flex items-center justify-between ${
-                        createAgeMonths >= 12 && createAgeMonths <= 72
+                        isAdmissionAgeValid(createAgeMonths)
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                           : 'bg-rose-50 border-rose-200 text-rose-900'
                       }`}
@@ -1034,13 +1098,13 @@ export const StudentAdmissionTab: React.FC = () => {
                             Độ tuổi tính toán: {createAgeMonths} tháng tuổi
                           </div>
                           <div className="text-[11px] opacity-80">
-                            {createAgeMonths >= 12 && createAgeMonths <= 72
-                              ? `Đủ tiêu chuẩn mầm non (12 - 72 tháng) • Gợi ý: ${
+                            {isAdmissionAgeValid(createAgeMonths)
+                              ? `Đủ tiêu chuẩn mầm non (18 - 72 tháng) • Gợi ý: ${
                                   suggestGradeFromAge(createAgeMonths)
                                     ? GRADE_LABELS[suggestGradeFromAge(createAgeMonths)!]
                                     : 'Chọn khối'
                                 }`
-                              : 'Không thuộc phạm vi tiếp nhận mầm non (12 - 72 tháng)!'}
+                              : AGE_RANGE_ERROR}
                           </div>
                         </div>
                       </div>
@@ -1119,6 +1183,47 @@ export const StudentAdmissionTab: React.FC = () => {
                       placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-[#78C2AD] focus:outline-none"
                     />
+                  </div>
+
+                  {/* Dị ứng thực phẩm */}
+                  <div className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl space-y-2">
+                    <label className="block font-bold text-slate-700">
+                      Dị ứng thực phẩm (nếu có)
+                    </label>
+                    <div className="flex flex-wrap gap-x-4 gap-y-2">
+                      {Array.from(new Set([...COMMON_ALLERGENS, ...(createForm.allergies || [])])).map((a) => (
+                        <label key={a} className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700 font-medium">
+                          <input
+                            type="checkbox"
+                            checked={(createForm.allergies || []).includes(a)}
+                            onChange={() => toggleAllergen(a)}
+                            className="w-4 h-4 accent-[#1E4D40]"
+                          />
+                          <span>{a}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={otherAllergen}
+                        onChange={(e) => setOtherAllergen(e.target.value)}
+                        placeholder="Tác nhân dị ứng khác..."
+                        className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-[#78C2AD] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const v = otherAllergen.trim();
+                          if (!v) return;
+                          if (!(createForm.allergies || []).includes(v)) toggleAllergen(v);
+                          setOtherAllergen('');
+                        }}
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Thêm
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1264,7 +1369,35 @@ export const StudentAdmissionTab: React.FC = () => {
                             placeholder="0912345678 (Tùy chọn)"
                             className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-[#78C2AD] focus:outline-none"
                           />
+                          {g.phoneNumber?.trim() && !PHONE_REGEX.test(g.phoneNumber.trim()) && (
+                            <p className="text-[11px] text-rose-600 font-bold mt-1">Số điện thoại không hợp lệ (10 số chuẩn VN)</p>
+                          )}
                         </div>
+
+                        {idx === 0 && (
+                          <div className="sm:col-span-2">
+                            <label className="block font-bold text-slate-700 mb-1">
+                              Số CCCD/CMND{' '}
+                              {createForm.existingParentId ? '(Tùy chọn)' : <span className="text-rose-500">*</span>}
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={12}
+                              value={g.identityCardNumber || ''}
+                              onChange={(e) => {
+                                const updated = [...createForm.guardians];
+                                updated[idx].identityCardNumber = e.target.value.replace(/\D/g, '');
+                                setCreateForm({ ...createForm, guardians: updated });
+                              }}
+                              placeholder="12 chữ số, VD: 001085002134"
+                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-[#78C2AD] focus:outline-none"
+                            />
+                            {g.identityCardNumber && !CCCD_REGEX.test(g.identityCardNumber) && (
+                              <p className="text-[11px] text-rose-600 font-bold mt-1">CCCD phải gồm 12 chữ số</p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -1323,13 +1456,19 @@ export const StudentAdmissionTab: React.FC = () => {
                           SĐT: <span className="font-bold">{createForm.guardians[0]?.phoneNumber}</span>
                         </div>
                       )}
+                      <div className="col-span-2">
+                        Dị ứng:{' '}
+                        <span className="font-bold text-amber-700">
+                          {(createForm.allergies || []).length > 0 ? (createForm.allergies || []).join(', ') : 'Không'}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
                   <div className="space-y-3">
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">
-                        Lớp học tiếp nhận ban đầu (Tùy chọn)
+                        Phân bổ Lớp học (Tùy chọn)
                       </label>
                       <select
                         value={createForm.classId || ''}
@@ -1348,21 +1487,38 @@ export const StudentAdmissionTab: React.FC = () => {
                         {allClasses
                           .filter(
                             (c) =>
-                              (!createForm.academicYearId || c.academicYearId === createForm.academicYearId)
+                              (!createForm.academicYearId || c.academicYearId === createForm.academicYearId) &&
+                              // Chỉ lớp đã được BGH phê duyệt mới được tiếp nhận học sinh
+                              isClassApproved(c)
                           )
                           .map((c) => {
-                            const curCount = (c as any).currentEnrollment ?? (c as any).currentCount ?? (c as any).studentCount ?? (c as any).currentStudents ?? 0;
-                            const maxCap = c.maxCapacity ?? 30;
+                            const curCount = getClassEnrollment(c);
+                            const maxCap = getClassMaxCapacity(c);
                             const gradeLabel = getGradeShortName(c.gradeLevel) || (c.gradeLevel ? String(c.gradeLevel) : 'Chung');
                             const ageOk = isAgeEligibleForGrade(createAgeMonths, c.gradeLevel);
+                            const full = curCount >= maxCap;
                             return (
                               <option key={c.id} value={c.id} disabled={!ageOk}>
                                 {c.name} (Khối: {gradeLabel}) (Sĩ số hiện tại: {curCount}/{maxCap})
-                                {!ageOk ? ' — Không phù hợp độ tuổi' : ''}
+                                {full ? ' — Đã đủ sĩ số' : !ageOk ? ' — Không phù hợp độ tuổi' : ''}
                               </option>
                             );
                           })}
                       </select>
+                      {selectedCreateClass && (
+                        <div
+                          className={`mt-2 p-2.5 rounded-xl border text-[11px] font-bold ${
+                            isClassFull(selectedCreateClass)
+                              ? 'bg-rose-50 border-rose-200 text-rose-700'
+                              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          }`}
+                        >
+                          Sĩ số hiện tại: {getClassEnrollment(selectedCreateClass)} / {getClassMaxCapacity(selectedCreateClass)} học sinh
+                          {isClassFull(selectedCreateClass) && (
+                            <div className="mt-1">Lớp học đã đạt sức chứa tối đa. Không thể tiếp nhận thêm.</div>
+                          )}
+                        </div>
+                      )}
                       {(() => {
                         const cls = allClasses.find((c) => c.id === createForm.classId);
                         if (cls && !isAgeEligibleForGrade(createAgeMonths, cls.gradeLevel)) {
@@ -1442,14 +1598,17 @@ export const StudentAdmissionTab: React.FC = () => {
               {createStep === 3 && (
                 <button
                   type="button"
-                  disabled={createStudentMutation.isPending}
+                  disabled={
+                    createStudentMutation.isPending ||
+                    Boolean(selectedCreateClass && isClassFull(selectedCreateClass))
+                  }
                   onClick={handleSubmitCreate}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#1E4D40] text-white font-bold text-xs hover:bg-[#16382f] shadow-md cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#1E4D40] text-white font-bold text-xs hover:bg-[#16382f] shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {createStudentMutation.isPending && (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   )}
-                  <span>Cấp Mã & Tiếp Nhận Hồ Sơ</span>
+                  <span>Hoàn tất Tiếp nhận</span>
                 </button>
               )}
             </div>

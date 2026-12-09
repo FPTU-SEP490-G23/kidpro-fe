@@ -30,28 +30,31 @@ import {
   LessonPlanStatus,
 } from '../../../types/classroom.types';
 import { useAuth } from '../../../contexts/AuthContext';
-import { useReviewLessonPlan } from '../../../hooks/useReviewLessonPlan';
+import {
+  LessonPlanApiDto,
+  mapLessonPlanDto,
+  nextIsoWeek,
+  unwrapList,
+  weekLabel,
+} from '../../../utils/lessonPlanMapper';
 
 // System Message Codes
-const MSG_266 = 'Phê duyệt giáo án tuần thành công. Kế hoạch giảng dạy đã được ban hành chính thức.';
-const MSG_267 = 'Đã gửi yêu cầu chỉnh sửa và hoàn thiện giáo án tới giáo viên bộ môn.';
+const MSG_266 = 'Phê duyệt giáo án tuần thành công. Giáo án đã được chuyển Ban Giám hiệu phê duyệt ban hành.';
+const MSG_267 = 'Đã gửi yêu cầu chỉnh sửa và hoàn thiện giáo án tới giáo viên.';
 const MSG_268 = 'Dữ liệu giáo án đã được cập nhật bởi quản trị viên khác. Vui lòng làm mới danh sách.';
-const MSG_269 = 'Vui lòng nhập lý do và hướng dẫn chỉnh sửa chuyên môn trước khi gửi trả giáo án.';
+const MSG_269 = 'Vui lòng nhập lý do và hướng dẫn chỉnh sửa chuyên môn (tối thiểu 10 ký tự) trước khi gửi trả giáo án.';
 const MSG_004 = 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng.';
 
 export const LessonPlanApprovalsTab: React.FC = () => {
-  const { role, user } = useAuth();
+  const { role } = useAuth();
   const queryClient = useQueryClient();
-  const reviewMutation = useReviewLessonPlan();
+  const [isReviewing, setIsReviewing] = useState(false);
 
-  // RBAC Check: Chỉ Cán bộ Giáo vụ (GIAO_VU), Hiệu trưởng (BGH), hoặc Quản trị viên mới được duyệt
-  const canReview =
-    role === 'GIAO_VU' ||
-    role === 'BGH' ||
-    role === 'SYSTEM_ADMIN' ;
+  // RBAC: thẩm định cấp 1 do Cán bộ Giáo vụ (hoặc Quản trị hệ thống) thực hiện; BGH phê duyệt ở trang riêng
+  const canReview = role === 'GIAO_VU' || role === 'SYSTEM_ADMIN';
 
-  // Filters
-  const [selectedWeek, setSelectedWeek] = useState<number>(8);
+  // Filters – mặc định tuần kế tiếp (giáo án nộp trước 17:00 Thứ Sáu cho tuần sau)
+  const [selectedWeek, setSelectedWeek] = useState<number>(() => nextIsoWeek());
   const [filterAgeGroup, setFilterAgeGroup] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -76,12 +79,8 @@ export const LessonPlanApprovalsTab: React.FC = () => {
   } = useQuery<WeeklyLessonPlan[]>({
     queryKey: ['weekly-lesson-plans', selectedWeek],
     queryFn: async () => {
-      try {
-        const res = await academicApi.getWeeklyLessonPlans({ weekNumber: selectedWeek });
-        return res.data;
-      } catch {
-        return [];
-      }
+      const res: any = await academicApi.getWeeklyLessonPlans({ weekNumber: selectedWeek });
+      return unwrapList<LessonPlanApiDto>(res).map(mapLessonPlanDto);
     },
   });
 
@@ -108,7 +107,7 @@ export const LessonPlanApprovalsTab: React.FC = () => {
 
   // Thống kê nhanh
   const pendingCount = lessonPlansData.filter((p) => p.status === 'PENDING_APPROVAL').length;
-  const approvedCount = lessonPlansData.filter((p) => p.status === 'APPROVED').length;
+  const approvedCount = lessonPlansData.filter((p) => p.status === 'APPROVED' || p.status === 'ACADEMIC_APPROVED').length;
   const revisionCount = lessonPlansData.filter((p) => p.status === 'REVISION_REQUESTED').length;
 
   // Xử lý mở Modal thẩm định
@@ -132,32 +131,19 @@ export const LessonPlanApprovalsTab: React.FC = () => {
     }
 
     try {
-      await reviewMutation.mutateAsync({
-        id: selectedPlan.id,
-        payload: {
-          action: 'APPROVED',
-          reviewNotes: reviewFeedbackText || 'Giáo án đạt chuẩn phân phối chương trình và an toàn học cụ. Phê duyệt ban hành.',
-          reviewedBy: user?.fullName || 'Cán bộ Giáo vụ',
-        },
+      setIsReviewing(true);
+      const res: any = await academicApi.academicReviewLessonPlan(selectedPlan.id, {
+        action: 'APPROVED',
+        reviewNotes: reviewFeedbackText.trim() || undefined,
       });
-
-      // Phát thông báo đẩy FCM tới giáo viên lớp
-      try {
-        await academicApi.sendLessonPlanNotification({
-          title: `Giáo án Tuần ${selectedPlan.weekNumber} đã được phê duyệt`,
-          content: `Cán bộ Giáo vụ đã thẩm định và phê duyệt giáo án lớp ${selectedPlan.className}. Kế hoạch dạy học chính thức có hiệu lực.`,
-          targetRole: 'GIAO_VIEN',
-          classId: selectedPlan.classId,
-        });
-      } catch {
-        // Notification silent fallback
-      }
-
-      setFeedback({ type: 'success', message: MSG_266 });
+      setFeedback({ type: 'success', message: res?.message || res?.data?.message || MSG_266 });
       setSelectedPlan(null);
       queryClient.invalidateQueries({ queryKey: ['weekly-lesson-plans'] });
-    } catch {
-      setFeedback({ type: 'error', message: MSG_004 });
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.response?.data?.message || MSG_004 });
+      if (err?.response?.data?.code === 'MSG-268') refetch();
+    } finally {
+      setIsReviewing(false);
     }
   };
 
@@ -181,32 +167,18 @@ export const LessonPlanApprovalsTab: React.FC = () => {
     }
 
     try {
-      await reviewMutation.mutateAsync({
-        id: selectedPlan.id,
-        payload: {
-          action: 'REVISION_REQUESTED',
-          reviewNotes: reviewFeedbackText,
-          reviewedBy: user?.fullName || 'Cán bộ Giáo vụ',
-        },
+      setIsReviewing(true);
+      const res: any = await academicApi.academicReviewLessonPlan(selectedPlan.id, {
+        action: 'REVISION_REQUESTED',
+        reviewNotes: reviewFeedbackText.trim(),
       });
-
-      // Phát thông báo đẩy FCM tới giáo viên lớp
-      try {
-        await academicApi.sendLessonPlanNotification({
-          title: `Yêu cầu chỉnh sửa Giáo án Tuần ${selectedPlan.weekNumber}`,
-          content: `Giáo án lớp ${selectedPlan.className} cần bổ sung/chỉnh sửa theo hướng dẫn: "${reviewFeedbackText.slice(0, 100)}..."`,
-          targetRole: 'GIAO_VIEN',
-          classId: selectedPlan.classId,
-        });
-      } catch {
-        // Notification silent fallback
-      }
-
-      setFeedback({ type: 'warning', message: MSG_267 });
+      setFeedback({ type: 'warning', message: res?.message || res?.data?.message || MSG_267 });
       setSelectedPlan(null);
       queryClient.invalidateQueries({ queryKey: ['weekly-lesson-plans'] });
-    } catch {
-      setFeedback({ type: 'error', message: MSG_004 });
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.response?.data?.message || MSG_004 });
+    } finally {
+      setIsReviewing(false);
     }
   };
 
@@ -335,9 +307,9 @@ export const LessonPlanApprovalsTab: React.FC = () => {
                 onChange={(e) => setSelectedWeek(Number(e.target.value))}
                 className="h-10 px-3 text-xs sm:text-sm font-bold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#275A4E] text-slate-800 cursor-pointer"
               >
-                {Array.from({ length: 35 }, (_, i) => i + 1).map((w) => (
+                {Array.from({ length: 53 }, (_, i) => i + 1).map((w) => (
                   <option key={w} value={w}>
-                    Tuần {w < 10 ? `0${w}` : w} (Năm học 2026-2027)
+                    {weekLabel(w)}
                   </option>
                 ))}
               </select>
@@ -366,8 +338,9 @@ export const LessonPlanApprovalsTab: React.FC = () => {
                 className="h-10 px-3 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-700 cursor-pointer"
               >
                 <option value="ALL">Tất cả trạng thái</option>
-                <option value="PENDING_APPROVAL">Chờ phê duyệt</option>
-                <option value="APPROVED">Đã phê duyệt</option>
+                <option value="PENDING_APPROVAL">Chờ Giáo vụ thẩm định</option>
+                <option value="ACADEMIC_APPROVED">Đã thẩm định – chờ BGH</option>
+                <option value="APPROVED">BGH đã phê duyệt</option>
                 <option value="REVISION_REQUESTED">Yêu cầu sửa</option>
               </select>
             </div>
@@ -460,7 +433,7 @@ export const LessonPlanApprovalsTab: React.FC = () => {
 
                     {/* Thời gian nộp & Nhãn đúng hạn / trễ */}
                     <td className="py-4 px-3 text-center">
-                      <div className="text-slate-700 font-medium">{plan.submittedAt || '10/10/2026 15:30'}</div>
+                      <div className="text-slate-700 font-medium">{plan.submittedAt || '—'}</div>
                       {plan.isSubmittedLate ? (
                         <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
                           <Clock className="w-3 h-3" />
@@ -735,7 +708,8 @@ export const LessonPlanApprovalsTab: React.FC = () => {
                     Thẩm Định An Toàn Học Cụ Dạy Học (Thông tư 34/2013/TT-BGDĐT):
                   </span>
                   <p className="text-emerald-800">
-                    Hệ thống đã rà soát danh mục đồ dùng chuẩn bị trong giáo án: Không phát hiện học cụ có cạnh sắc nhọn hoặc hạt nhỏ tiềm ẩn nguy cơ nuốt nghẹn đối với lứa tuổi mầm non.
+                    Đồ dùng / học cụ giáo viên khai báo: {selectedPlan.materials?.trim() || 'Giáo viên chưa khai báo đồ dùng dạy học.'}
+                    {' '}Cán bộ Giáo vụ kiểm tra không có học cụ sắc nhọn hoặc hạt nhỏ dễ gây nuốt nghẹn trước khi thẩm định.
                   </p>
                 </div>
               </div>
@@ -753,7 +727,7 @@ export const LessonPlanApprovalsTab: React.FC = () => {
                   rows={3}
                   value={reviewFeedbackText}
                   onChange={(e) => setReviewFeedbackText(e.target.value)}
-                  disabled={!canReview}
+                  disabled={!canReview || selectedPlan.status !== 'PENDING_APPROVAL'}
                   placeholder={
                     canReview
                       ? 'Nhập nhận xét hướng dẫn chuyên môn, chỉ đạo điều chỉnh mục tiêu hoặc bổ sung học cụ...'
@@ -769,7 +743,7 @@ export const LessonPlanApprovalsTab: React.FC = () => {
               <div className="text-xs text-slate-500">
                 {canReview ? (
                   <span>
-                    Quyền hạn: <strong>{role === 'BGH' ? 'Ban Giám Hiệu' : 'Cán Bộ Giáo Vụ'}</strong>
+                    Quyền hạn: <strong>{role === 'SYSTEM_ADMIN' ? 'Quản trị hệ thống' : 'Cán Bộ Giáo Vụ'}</strong>
                   </span>
                 ) : (
                   <span className="text-amber-700 font-semibold">
@@ -787,10 +761,10 @@ export const LessonPlanApprovalsTab: React.FC = () => {
                 </button>
 
                 {/* Nút Yêu Cầu Chỉnh Sửa (Chỉ hiển thị khi có quyền RBAC) */}
-                {canReview && (
+                {canReview && selectedPlan.status === 'PENDING_APPROVAL' && (
                   <button
                     onClick={handleRequestRevision}
-                    disabled={reviewMutation.isPending}
+                    disabled={isReviewing}
                     className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer min-h-[44px]"
                   >
                     <X className="w-4 h-4" />
@@ -799,10 +773,10 @@ export const LessonPlanApprovalsTab: React.FC = () => {
                 )}
 
                 {/* Nút Phê Duyệt (Chỉ hiển thị khi có quyền RBAC) */}
-                {canReview && (
+                {canReview && selectedPlan.status === 'PENDING_APPROVAL' && (
                   <button
                     onClick={handleApprovePlan}
-                    disabled={reviewMutation.isPending}
+                    disabled={isReviewing}
                     className="px-5 py-2.5 rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-[#275A4E]/20 cursor-pointer min-h-[44px]"
                   >
                     <Check className="w-4 h-4" />
@@ -825,14 +799,21 @@ const getStatusBadge = (status: LessonPlanStatus) => {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
           <Clock className="w-3 h-3" />
-          Chờ Duyệt
+          Chờ Thẩm Định
+        </span>
+      );
+    case 'ACADEMIC_APPROVED':
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+          <Clock className="w-3 h-3" />
+          Đã Thẩm Định – Chờ BGH
         </span>
       );
     case 'APPROVED':
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
           <CheckCircle2 className="w-3 h-3" />
-          Đã Phê Duyệt
+          BGH Đã Phê Duyệt
         </span>
       );
     case 'REVISION_REQUESTED':

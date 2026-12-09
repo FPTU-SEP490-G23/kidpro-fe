@@ -328,7 +328,7 @@ export const MedicationAdministrationTab: React.FC = () => {
       {/* Toast Notification */}
       {toastMessage && (
         <div
-          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border text-sm font-semibold transition-all duration-300 animate-slide-down ${
+          className={`fixed top-5 right-5 z-[9999] flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border text-sm font-semibold transition-all duration-300 animate-slide-down ${
             toastMessage.type === 'success'
               ? 'bg-[#EBF7F4] text-[#1E4D40] border-[#78C2AD]'
               : toastMessage.type === 'warning'

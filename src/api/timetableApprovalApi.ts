@@ -6,6 +6,11 @@ export interface TimetableSlot {
   startTime: string;
   endTime: string;
   activityName: string;
+  activityType?: string;
+  teacherId?: string;
+  teacherName?: string;
+  roomId?: string;
+  roomName?: string;
 }
 
 export interface TimetableClassApproval {
@@ -15,9 +20,15 @@ export interface TimetableClassApproval {
   roomName: string;
   building: string;
   totalSlots: number;
-  status: 'PENDING' | 'PENDING_APPROVAL' | 'APPROVED' | 'PUBLISHED' | 'NEEDS_REVISION';
+  status: 'NOT_SUBMITTED' | 'PENDING' | 'PENDING_APPROVAL' | 'APPROVED' | 'PUBLISHED' | 'NEEDS_REVISION';
   revisionNotes?: string;
   slots?: TimetableSlot[];
+  timetableId?: string;
+  weekNumber?: number;
+  startDate?: string;
+  endDate?: string;
+  academicYearName?: string;
+  submittedAt?: string;
 }
 
 export const timetableApprovalApi = {

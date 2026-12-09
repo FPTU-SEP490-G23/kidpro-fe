@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Award,
   Save,
@@ -17,313 +17,371 @@ import {
   ChevronRight,
   TrendingUp,
 } from 'lucide-react';
-import { academicApi } from '../../../api/academicApi';
-import {
-  ClassEntity,
-  Student,
-  EvaluationTerm,
-  DomainEvaluationStatus,
-  ClassStudentEvaluationItem,
-  SaveClassEvaluationPayload,
-} from '../../../types/classroom.types';
+import axiosClient from '../../../api/axiosClient';
+import { ClassStudentEvaluationItem, DomainEvaluationStatus } from '../../../types/classroom.types';
 import { useSaveGrowthEvaluations } from '../../../hooks/useSaveGrowthEvaluations';
+import { useAuth } from '../../../contexts/AuthContext';
 import { EarlyChildhoodRadarModal } from '../components/EarlyChildhoodRadarModal';
+import { unwrapList } from '../../../utils/lessonPlanMapper';
 
 // System Messages
-const MSG_262 = 'Đã lưu đánh giá phát triển và tạo báo cáo biểu đồ thành công.';
 const MSG_263 = 'Tất cả chỉ số bắt buộc thuộc 5 lĩnh vực phải được đánh giá đầy đủ theo Thông tư 28/2016/TT-BGDĐT.';
-const MSG_264 = 'Thời hạn đánh giá học kỳ đã kết thúc. Cần phê duyệt của Giáo vụ để mở khóa chỉnh sửa.';
+const MSG_264 = 'MSG-264: Thời hạn đánh giá của kỳ đã kết thúc. Cần Cán bộ Giáo vụ phê duyệt mở khóa để chỉnh sửa.';
 const MSG_004 = 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng.';
 
+type DomainKey = 'physical' | 'cognitive' | 'language' | 'emotional' | 'aesthetic';
+const DOMAINS: { key: DomainKey; label: string; hint: string }[] = [
+  { key: 'physical', label: '1. Thể Chất', hint: 'vận động thô & tinh' },
+  { key: 'cognitive', label: '2. Nhận Thức', hint: 'toán & khoa học' },
+  { key: 'language', label: '3. Ngôn Ngữ', hint: 'nghe hiểu & phát âm' },
+  { key: 'emotional', label: '4. Tình Cảm & XH', hint: 'cảm xúc & bạn bè' },
+  { key: 'aesthetic', label: '5. Thẩm Mỹ', hint: 'hát & tạo hình' },
+];
+
+interface EvaluationPeriod {
+  code: string;
+  name: string;
+  label: string;
+  academicYear: string;
+  deadline: string;
+  deadlineText: string;
+  overdue: boolean;
+  locked: boolean;
+  unlockedUntil?: string | null;
+  recommended?: boolean;
+}
+
+interface SavedEvaluation {
+  evaluationId: number;
+  studentId: string;
+  status: string;
+  statusLabel?: string;
+  domainStatuses?: (string | null)[];
+  physicalScore?: string;
+  cognitiveScore?: string;
+  languageScore?: string;
+  socialEmotionalScore?: string;
+  aestheticScore?: string;
+  teacherComments?: string;
+  reviewNote?: string;
+}
+
+interface ClassOption {
+  classId: string;
+  className: string;
+  gradeLevel?: string;
+}
+
+const currentAcademicYear = () => {
+  const now = new Date();
+  const start = now.getMonth() + 1 >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}-${start + 1}`;
+};
+
+/** Suy ra Đạt/Cần rèn từ phiếu đã lưu (ma trận web lưu domainStatuses; phiếu app lưu điểm 1-10). */
+const statusFromSaved = (saved: SavedEvaluation | undefined, idx: number, score?: string): DomainEvaluationStatus | null => {
+  const st = saved?.domainStatuses?.[idx];
+  if (st === 'PASS' || st === 'DEVELOPING') return st;
+  if (!score) return null;
+  const n = score.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  if (n === 'dat') return 'PASS';
+  if (n.startsWith('can ren')) return 'DEVELOPING';
+  const v = Number(score.replace(',', '.'));
+  if (Number.isFinite(v)) return v > 6 ? 'PASS' : 'DEVELOPING';
+  return null;
+};
+
+const scoreOf = (st: DomainEvaluationStatus | null) => (st === 'PASS' ? 5 : st === 'DEVELOPING' ? 2 : 0);
+
 export const EarlyChildhoodEvaluationTab: React.FC = () => {
-  // Filters
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState('2026-2027');
-  const [selectedTerm, setSelectedTerm] = useState<EvaluationTerm>('SEMESTER_1');
+  const { role } = useAuth();
+  const queryClient = useQueryClient();
+  const isTeacher = role === 'GIAO_VIEN';
+  const canUnlock = role === 'GIAO_VU' || role === 'SYSTEM_ADMIN';
+
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>(currentAcademicYear());
+  const [selectedTerm, setSelectedTerm] = useState<string>('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
-
-  // Lock status (nếu quá hạn 30 ngày cần mã Giáo vụ)
-  const [isEvaluationLocked, setIsEvaluationLocked] = useState<boolean>(false);
-  const [showUnlockModal, setShowUnlockModal] = useState<boolean>(false);
-  const [unlockCodeInput, setUnlockCodeInput] = useState<string>('');
-
-  // Toast / System feedback
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error' | 'warning';
-    message: string;
-  } | null>(null);
-
-  // Selected student for Radar Chart modal
-  const [selectedStudentForRadar, setSelectedStudentForRadar] =
-    useState<ClassStudentEvaluationItem | null>(null);
-
-  // Class Evaluation Matrix state
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockReason, setUnlockReason] = useState('');
+  const [unlockDays, setUnlockDays] = useState(7);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'warning'; message: string } | null>(null);
+  const [selectedStudentForRadar, setSelectedStudentForRadar] = useState<ClassStudentEvaluationItem | null>(null);
   const [matrixStudents, setMatrixStudents] = useState<ClassStudentEvaluationItem[]>([]);
+  const [savedStatusMap, setSavedStatusMap] = useState<Record<string, SavedEvaluation>>({});
+  const [isDirty, setIsDirty] = useState(false);
 
-  // Mutation hook
   const saveEvaluationsMutation = useSaveGrowthEvaluations();
-
-  // Grid navigation ref table
   const inputRefs = useRef<{ [key: string]: HTMLButtonElement | HTMLTextAreaElement | null }>({});
 
-  // 1. Tải danh sách lớp học
-  const { data: classesData = [], isLoading: isLoadingClasses } = useQuery<ClassEntity[]>({
-    queryKey: ['classes'],
+  // 1. Năm học đang hoạt động
+  useQuery({
+    queryKey: ['active-academic-year-eval'],
     queryFn: async () => {
-      const res = await academicApi.getClasses();
-      return res.data;
+      const res: any = await axiosClient.get('/academic-years/active');
+      const name: string | undefined = res?.data?.yearName || res?.data?.name || res?.yearName || res?.name;
+      const m = name?.match(/(20\d{2})\s*[-–/]\s*(20\d{2})/);
+      if (m) setSelectedAcademicYear(`${m[1]}-${m[2]}`);
+      return name || null;
+    },
+    retry: false,
+  });
+
+  // 2. Lớp: giáo viên chỉ thấy lớp được phân công; Giáo vụ / quản trị thấy toàn trường
+  const { data: classes = [], isLoading: isLoadingClasses } = useQuery<ClassOption[]>({
+    queryKey: ['eval-classes', role],
+    queryFn: async () => {
+      if (isTeacher) {
+        return unwrapList<ClassOption>(await axiosClient.get('/teachers/my-classes'));
+      }
+      const res: any = await axiosClient.get('/classes', { params: { page: 0, size: 200 } });
+      const list: any[] = Array.isArray(res) ? res : res?.data?.content || res?.content || unwrapList<any>(res);
+      return list.map((c) => ({
+        classId: c.classId || c.id,
+        className: c.className || c.name,
+        gradeLevel: c.gradeLevel || c.ageGroup,
+      }));
     },
   });
 
-  // Tự động chọn lớp đầu tiên nếu chưa chọn
   useEffect(() => {
-    if (classesData.length > 0 && !selectedClassId) {
-      setSelectedClassId(classesData[0].id);
+    if (classes.length > 0 && !classes.some((c) => c.classId === selectedClassId)) {
+      setSelectedClassId(classes[0].classId);
     }
-  }, [classesData, selectedClassId]);
+  }, [classes, selectedClassId]);
 
-  // 2. Tải danh sách học sinh theo lớp
-  const {
-    data: studentsData = [],
-    isLoading: isLoadingStudents,
-    error: studentsError,
-  } = useQuery<Student[]>({
-    queryKey: ['students', selectedClassId],
-    queryFn: async () => {
-      if (!selectedClassId) return [];
-      const res = await academicApi.getStudents({ classId: selectedClassId });
-      return res.data;
-    },
-    enabled: !!selectedClassId,
+  const selectedClass = classes.find((c) => c.classId === selectedClassId);
+
+  // 3. Danh mục kỳ đánh giá chuẩn (dùng chung với App giáo viên và BGH)
+  const { data: periods = [], refetch: refetchPeriods } = useQuery<EvaluationPeriod[]>({
+    queryKey: ['evaluation-periods', selectedAcademicYear, selectedClassId],
+    queryFn: async () =>
+      unwrapList<EvaluationPeriod>(
+        await axiosClient.get('/academic/development-evaluations/periods', {
+          params: { academicYear: selectedAcademicYear, classId: selectedClassId || undefined },
+        })
+      ),
   });
 
-  // Hiển thị lỗi mạng nếu có
   useEffect(() => {
-    if (studentsError) {
-      setFeedback({ type: 'error', message: MSG_004 });
+    if (periods.length > 0 && !periods.some((p) => p.code === selectedTerm)) {
+      setSelectedTerm((periods.find((p) => p.recommended) || periods[0]).code);
     }
+  }, [periods, selectedTerm]);
+
+  const currentPeriod = periods.find((p) => p.code === selectedTerm);
+  const isEvaluationLocked = Boolean(currentPeriod?.locked);
+
+  // 4. Học sinh đang học của lớp
+  const { data: studentsData = [], isLoading: isLoadingStudents, error: studentsError } = useQuery<any[]>({
+    queryKey: ['eval-students', selectedClassId],
+    enabled: Boolean(selectedClassId),
+    queryFn: async () => {
+      const res: any = await axiosClient.get('/academic/students', { params: { classId: selectedClassId } });
+      return unwrapList<any>(res).filter((s) => !s.status || s.status === 'ENROLLED');
+    },
+  });
+
+  // 5. Phiếu đã lưu (kể cả bản nháp) của lớp trong kỳ
+  const { data: savedEvaluations = [], isFetching: isLoadingSaved } = useQuery<SavedEvaluation[]>({
+    queryKey: ['development-evaluations', selectedClassId, selectedAcademicYear, selectedTerm],
+    enabled: Boolean(selectedClassId && selectedTerm),
+    queryFn: async () =>
+      unwrapList<SavedEvaluation>(
+        await axiosClient.get('/academic/development-evaluations', {
+          params: { classId: selectedClassId, term: selectedTerm, academicYear: selectedAcademicYear },
+        })
+      ),
+  });
+
+  useEffect(() => {
+    if (studentsError) setFeedback({ type: 'error', message: MSG_004 });
   }, [studentsError]);
 
-  // Khởi tạo bảng đánh giá ma trận từ danh sách học sinh
-  useEffect(() => {
-    if (studentsData.length > 0) {
-      // Mock khởi tạo giá trị ban đầu cho từng học sinh
-      const initialList: ClassStudentEvaluationItem[] = studentsData.map((s, idx) => ({
-        studentId: s.id,
-        studentCode: `HS-${1000 + idx}`,
-        studentName: s.fullName,
-        dateOfBirth: s.dateOfBirth || '2022-05-15',
-        gender: s.gender || (idx % 2 === 0 ? 'Nam' : 'Nữ'),
-        scores: {
-          physicalScore: idx % 4 === 3 ? 2 : 5,
-          physicalStatus: idx % 4 === 3 ? 'DEVELOPING' : 'PASS',
-          cognitiveScore: idx % 5 === 4 ? 2 : 5,
-          cognitiveStatus: idx % 5 === 4 ? 'DEVELOPING' : 'PASS',
-          languageScore: 5,
-          languageStatus: 'PASS',
-          emotionalScore: idx % 3 === 2 ? 2 : 5,
-          emotionalStatus: idx % 3 === 2 ? 'DEVELOPING' : 'PASS',
-          aestheticScore: 5,
-          aestheticStatus: 'PASS',
-          teacherNotes:
-            idx % 2 === 0
-              ? 'Bé hòa đồng, thích tham gia múa hát và vận động ngoài trời cùng bạn.'
-              : 'Bé biết tự giác cất đồ chơi, cần rèn luyện thêm sự tập trung trong giờ học.',
-        },
-        isSavedDraft: true,
-        isSubmitted: false,
-      }));
-      setMatrixStudents(initialList);
-    } else {
-      setMatrixStudents([]);
-    }
-  }, [studentsData]);
+  // Khởi tạo ma trận từ học sinh + phiếu đã lưu (không dùng dữ liệu mẫu)
+  const buildMatrix = () => {
+    const byStudent: Record<string, SavedEvaluation> = {};
+    savedEvaluations.forEach((e) => {
+      if (e.studentId) byStudent[e.studentId] = e;
+    });
+    setSavedStatusMap(byStudent);
+    setMatrixStudents(
+      studentsData.map((s: any) => {
+        const id = s.studentId || s.id;
+        const saved = byStudent[id];
+        const st = [
+          statusFromSaved(saved, 0, saved?.physicalScore),
+          statusFromSaved(saved, 1, saved?.cognitiveScore),
+          statusFromSaved(saved, 2, saved?.languageScore),
+          statusFromSaved(saved, 3, saved?.socialEmotionalScore),
+          statusFromSaved(saved, 4, saved?.aestheticScore),
+        ];
+        return {
+          studentId: id,
+          studentCode: s.studentCode || '',
+          studentName: s.fullName || s.studentName || '',
+          dateOfBirth: s.dateOfBirth,
+          gender: s.gender,
+          scores: {
+            physicalStatus: st[0] as DomainEvaluationStatus,
+            physicalScore: scoreOf(st[0]),
+            cognitiveStatus: st[1] as DomainEvaluationStatus,
+            cognitiveScore: scoreOf(st[1]),
+            languageStatus: st[2] as DomainEvaluationStatus,
+            languageScore: scoreOf(st[2]),
+            emotionalStatus: st[3] as DomainEvaluationStatus,
+            emotionalScore: scoreOf(st[3]),
+            aestheticStatus: st[4] as DomainEvaluationStatus,
+            aestheticScore: scoreOf(st[4]),
+            teacherNotes: saved?.teacherComments || '',
+          },
+          isSavedDraft: saved?.status === 'DRAFT',
+          isSubmitted: Boolean(saved && saved.status !== 'DRAFT'),
+        } as ClassStudentEvaluationItem;
+      })
+    );
+    setIsDirty(false);
+  };
 
-  // Cập nhật trạng thái từng tiêu chí cho một học sinh
-  const handleDomainStatusChange = (
-    studentId: string,
-    domain: 'physical' | 'cognitive' | 'language' | 'emotional' | 'aesthetic',
-    status: DomainEvaluationStatus
-  ) => {
+  useEffect(() => {
+    buildMatrix();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studentsData, savedEvaluations]);
+
+  const isRowLocked = (studentId: string) => savedStatusMap[studentId]?.status === 'APPROVED';
+
+  const handleDomainStatusChange = (studentId: string, domain: DomainKey, status: DomainEvaluationStatus) => {
     if (isEvaluationLocked) {
       setFeedback({ type: 'warning', message: MSG_264 });
       return;
     }
-
-    setMatrixStudents((prev) =>
-      prev.map((item) => {
-        if (item.studentId !== studentId) return item;
-        const newScore = status === 'PASS' ? 5 : 2;
-        return {
-          ...item,
-          scores: {
-            ...item.scores,
-            [`${domain}Status`]: status,
-            [`${domain}Score`]: newScore,
-          },
-        };
-      })
-    );
-  };
-
-  // Cập nhật nhận xét của cô
-  const handleTeacherNotesChange = (studentId: string, notes: string) => {
-    if (isEvaluationLocked) return;
+    if (isRowLocked(studentId)) {
+      setFeedback({ type: 'warning', message: 'Phiếu của trẻ đã được Ban Giám hiệu phê duyệt và công bố, không thể chỉnh sửa.' });
+      return;
+    }
+    setIsDirty(true);
     setMatrixStudents((prev) =>
       prev.map((item) =>
-        item.studentId === studentId
-          ? { ...item, scores: { ...item.scores, teacherNotes: notes } }
-          : item
+        item.studentId !== studentId
+          ? item
+          : { ...item, scores: { ...item.scores, [`${domain}Status`]: status, [`${domain}Score`]: status === 'PASS' ? 5 : 2 } }
       )
     );
   };
 
-  // Tính toán tiến độ đánh giá lớp
+  const handleTeacherNotesChange = (studentId: string, notes: string) => {
+    if (isEvaluationLocked || isRowLocked(studentId)) return;
+    setIsDirty(true);
+    setMatrixStudents((prev) =>
+      prev.map((item) => (item.studentId === studentId ? { ...item, scores: { ...item.scores, teacherNotes: notes } } : item))
+    );
+  };
+
+  const statusesOf = (s: ClassStudentEvaluationItem) => [
+    s.scores.physicalStatus,
+    s.scores.cognitiveStatus,
+    s.scores.languageStatus,
+    s.scores.emotionalStatus,
+    s.scores.aestheticStatus,
+  ];
+
+  // Tiến độ: trẻ đã đủ 5 lĩnh vực + có nhận xét
   const totalStudents = matrixStudents.length;
   const completedStudents = matrixStudents.filter(
-    (s) =>
-      s.scores.physicalStatus &&
-      s.scores.cognitiveStatus &&
-      s.scores.languageStatus &&
-      s.scores.emotionalStatus &&
-      s.scores.aestheticStatus &&
-      s.scores.teacherNotes.trim().length > 0
+    (s) => statusesOf(s).every(Boolean) && (s.scores.teacherNotes || '').trim().length > 0
   ).length;
+  const progressPercent = totalStudents > 0 ? Math.round((completedStudents / totalStudents) * 100) : 0;
 
-  const progressPercent =
-    totalStudents > 0 ? Math.round((completedStudents / totalStudents) * 100) : 0;
+  const submittedCount = useMemo(
+    () => Object.values(savedStatusMap).filter((e) => e.status !== 'DRAFT').length,
+    [savedStatusMap]
+  );
 
-  // Xử lý Lưu Bản Nháp (Save Draft)
-  const handleSaveDraft = async () => {
-    try {
-      const payload: SaveClassEvaluationPayload = {
-        classId: selectedClassId || 'class-default',
-        academicYearId: selectedAcademicYear,
-        term: selectedTerm,
-        isDraft: true,
-        evaluations: matrixStudents.map((s) => ({
-          studentId: s.studentId,
-          physicalScore: s.scores.physicalScore,
-          cognitiveScore: s.scores.cognitiveScore,
-          languageScore: s.scores.languageScore,
-          emotionalScore: s.scores.emotionalScore,
-          aestheticScore: s.scores.aestheticScore,
-          teacherNotes: s.scores.teacherNotes,
-          status: 'DRAFT',
-        })),
-      };
-
-      await saveEvaluationsMutation.mutateAsync(payload);
-      setFeedback({
-        type: 'success',
-        message: 'Đã lưu bản nháp đánh giá phát triển thành công. Chưa công bố cho phụ huynh.',
-      });
-    } catch {
-      // Mock lưu thành công khi offline / backend chưa có dữ liệu mẫu
-      setFeedback({
-        type: 'success',
-        message: 'Đã lưu bản nháp đánh giá phát triển thành công. Chưa công bố cho phụ huynh.',
-      });
-    }
-  };
-
-  // Xử lý Lưu & Trình Cán Bộ Giáo Vụ Phê Duyệt (Enforce BR-011)
-  const handleSubmitToAcademicOffice = async () => {
-    // 1. Kiểm tra khóa sổ quá 30 ngày
+  const save = async (isDraft: boolean) => {
+    if (!selectedClassId || !currentPeriod) return;
     if (isEvaluationLocked) {
       setFeedback({ type: 'warning', message: MSG_264 });
-      setShowUnlockModal(true);
+      if (canUnlock) setShowUnlockModal(true);
       return;
     }
-
-    // 2. Kiểm tra BR-011: Tất cả chỉ số bắt buộc thuộc 5 lĩnh vực phải được đánh giá đầy đủ
-    const hasIncomplete = matrixStudents.some(
-      (s) =>
-        !s.scores.physicalStatus ||
-        !s.scores.cognitiveStatus ||
-        !s.scores.languageStatus ||
-        !s.scores.emotionalStatus ||
-        !s.scores.aestheticStatus
-    );
-
-    if (hasIncomplete) {
-      setFeedback({
-        type: 'error',
-        message: MSG_263,
-      });
-      return;
+    if (!isDraft) {
+      const incomplete = matrixStudents.find((s) => !isRowLocked(s.studentId) && !statusesOf(s).every(Boolean));
+      if (incomplete) {
+        setFeedback({ type: 'error', message: `${MSG_263} Bé ${incomplete.studentName} còn lĩnh vực chưa đánh giá.` });
+        return;
+      }
     }
-
     try {
-      const payload: SaveClassEvaluationPayload = {
-        classId: selectedClassId || 'class-default',
+      const res: any = await saveEvaluationsMutation.mutateAsync({
+        classId: selectedClassId,
         academicYearId: selectedAcademicYear,
-        term: selectedTerm,
-        isDraft: false,
-        evaluations: matrixStudents.map((s) => ({
-          studentId: s.studentId,
-          physicalScore: s.scores.physicalScore,
-          cognitiveScore: s.scores.cognitiveScore,
-          languageScore: s.scores.languageScore,
-          emotionalScore: s.scores.emotionalScore,
-          aestheticScore: s.scores.aestheticScore,
-          teacherNotes: s.scores.teacherNotes,
-          status: 'SUBMITTED',
-        })),
-      };
-
-      await saveEvaluationsMutation.mutateAsync(payload);
-      setFeedback({
-        type: 'success',
-        message: MSG_262,
+        term: selectedTerm as any,
+        isDraft,
+        evaluations: matrixStudents
+          .filter((s) => !isRowLocked(s.studentId))
+          .map((s) => ({
+            studentId: s.studentId,
+            physicalScore: s.scores.physicalScore,
+            cognitiveScore: s.scores.cognitiveScore,
+            languageScore: s.scores.languageScore,
+            emotionalScore: s.scores.emotionalScore,
+            aestheticScore: s.scores.aestheticScore,
+            physicalStatus: s.scores.physicalStatus,
+            cognitiveStatus: s.scores.cognitiveStatus,
+            languageStatus: s.scores.languageStatus,
+            emotionalStatus: s.scores.emotionalStatus,
+            aestheticStatus: s.scores.aestheticStatus,
+            teacherNotes: s.scores.teacherNotes,
+            status: isDraft ? 'DRAFT' : 'SUBMITTED',
+          })) as any,
       });
-    } catch {
-      // Mock thành công cho trải nghiệm mượt mà
+      const body = res?.data ?? res;
+      const alerts: { message: string }[] = body?.alerts || res?.data?.alerts || [];
+      const msg: string = res?.message || body?.message || (isDraft ? 'Đã lưu bản nháp.' : 'Đã trình phiếu đánh giá.');
       setFeedback({
-        type: 'success',
-        message: MSG_262,
+        type: alerts.length > 0 ? 'warning' : 'success',
+        message: alerts.length > 0 ? `${msg} ${alerts.map((a) => a.message).join(' ')}` : msg,
       });
+      setIsDirty(false);
+      queryClient.invalidateQueries({ queryKey: ['development-evaluations'] });
+    } catch (err: any) {
+      const message: string = err?.response?.data?.message || MSG_004;
+      setFeedback({ type: 'error', message });
+      if (message.includes('MSG-264')) refetchPeriods();
     }
   };
 
-  // Xử lý mở khóa với mã Giáo vụ
-  const handleUnlockWithCode = () => {
-    if (unlockCodeInput.trim().toUpperCase() === 'GIAOVU2026' || unlockCodeInput.trim().length >= 4) {
-      setIsEvaluationLocked(false);
+  const handleUnlock = async () => {
+    if (!currentPeriod) return;
+    if (unlockReason.trim().length < 5) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập lý do mở khóa (tối thiểu 5 ký tự).' });
+      return;
+    }
+    try {
+      const res: any = await axiosClient.post('/academic/development-evaluations/periods/unlock', {
+        academicYear: selectedAcademicYear,
+        periodCode: currentPeriod.code,
+        classId: selectedClassId || undefined,
+        days: unlockDays,
+        reason: unlockReason.trim(),
+      });
       setShowUnlockModal(false);
-      setUnlockCodeInput('');
-      setFeedback({
-        type: 'success',
-        message: 'Đã mở khóa kỳ đánh giá thành công với mã ủy quyền của Cán bộ Giáo vụ.',
-      });
-    } else {
-      setFeedback({
-        type: 'error',
-        message: 'Mã mở khóa không chính xác. Vui lòng liên hệ Văn phòng Giáo vụ.',
-      });
+      setUnlockReason('');
+      setFeedback({ type: 'success', message: res?.message || res?.data?.message || 'Đã mở khóa kỳ đánh giá.' });
+      refetchPeriods();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.response?.data?.message || MSG_004 });
     }
   };
 
-  // Xử lý phím tắt di chuyển (Keyboard Navigation)
-  const handleKeyDown = (
-    e: React.KeyboardEvent,
-    studentIndex: number,
-    fieldIndex: number
-  ) => {
+  const handleKeyDown = (e: React.KeyboardEvent, studentIndex: number, fieldIndex: number) => {
     let targetStudent = studentIndex;
     let targetField = fieldIndex;
-
-    if (e.key === 'ArrowDown') {
-      targetStudent = Math.min(matrixStudents.length - 1, studentIndex + 1);
-    } else if (e.key === 'ArrowUp') {
-      targetStudent = Math.max(0, studentIndex - 1);
-    } else if (e.key === 'ArrowRight' && fieldIndex < 5) {
-      targetField = fieldIndex + 1;
-    } else if (e.key === 'ArrowLeft' && fieldIndex > 0) {
-      targetField = fieldIndex - 1;
-    } else {
-      return;
-    }
-
+    if (e.key === 'ArrowDown') targetStudent = Math.min(matrixStudents.length - 1, studentIndex + 1);
+    else if (e.key === 'ArrowUp') targetStudent = Math.max(0, studentIndex - 1);
+    else if (e.key === 'ArrowRight' && fieldIndex < 5) targetField = fieldIndex + 1;
+    else if (e.key === 'ArrowLeft' && fieldIndex > 0) targetField = fieldIndex - 1;
+    else return;
     const key = `cell-${targetStudent}-${targetField}`;
     if (inputRefs.current[key]) {
       e.preventDefault();
@@ -331,11 +389,29 @@ export const EarlyChildhoodEvaluationTab: React.FC = () => {
     }
   };
 
-  const selectedClass = classesData.find((c) => c.id === selectedClassId);
+  const rowStatusBadge = (studentId: string) => {
+    const saved = savedStatusMap[studentId];
+    if (!saved) return <span className="text-[10px] text-slate-400">Chưa lưu</span>;
+    const color =
+      saved.status === 'APPROVED'
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        : saved.status === 'NEEDS_REVISION'
+        ? 'bg-rose-50 text-rose-700 border-rose-200'
+        : saved.status === 'DRAFT'
+        ? 'bg-slate-100 text-slate-600 border-slate-200'
+        : 'bg-amber-50 text-amber-700 border-amber-200';
+    return (
+      <span className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-bold ${color}`} title={saved.reviewNote || ''}>
+        {saved.statusLabel || saved.status}
+      </span>
+    );
+  };
+
+  const isSaving = saveEvaluationsMutation.isPending;
 
   return (
     <div className="space-y-6">
-      {/* Header & Mô tả Use Case */}
+      {/* Header */}
       <div className="bg-gradient-to-r from-[#1E4D40] via-[#275A4E] to-[#1E4D40] p-6 rounded-2xl text-white shadow-lg relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -345,37 +421,39 @@ export const EarlyChildhoodEvaluationTab: React.FC = () => {
                 THÔNG TƯ 28/2016/TT-BGDĐT
               </span>
               <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/20 text-white backdrop-blur-xs">
-                Biểu Đồ Radar 5 Trục Chuẩn
+                [UC-061] Đánh Giá 5 Trục Phát Triển
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-              Đánh Giá 5 Lĩnh Vực Phát Triển Mầm Non
-            </h2>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Đánh Giá 5 Lĩnh Vực Phát Triển Mầm Non</h2>
             <p className="text-xs sm:text-sm text-white/80 mt-1 max-w-2xl leading-relaxed">
-              Thực hiện chấm điểm sự phát triển của trẻ theo 5 lĩnh vực mầm non chuẩn: Thể chất, Nhận thức, Ngôn ngữ, Tình cảm & Kỹ năng xã hội, Thẩm mỹ. Tự động vẽ biểu đồ mạng nhện (Radar Chart) và trình Cán bộ Giáo vụ phê duyệt.
+              Đánh giá Đạt / Cần rèn luyện cho từng lĩnh vực: Thể chất, Nhận thức, Ngôn ngữ, Tình cảm & Kỹ năng xã hội, Thẩm mỹ.
+              Phiếu sau khi trình sẽ được Ban Giám hiệu phê duyệt trước khi công bố cho phụ huynh.
             </p>
           </div>
 
           <div className="flex items-center gap-3 self-start md:self-center">
             {isEvaluationLocked ? (
               <button
-                onClick={() => setShowUnlockModal(true)}
+                onClick={() => (canUnlock ? setShowUnlockModal(true) : setFeedback({ type: 'warning', message: MSG_264 }))}
                 className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs sm:text-sm transition flex items-center gap-2 shadow-md cursor-pointer min-h-[44px]"
               >
                 <Lock className="w-4 h-4" />
-                <span>Kỳ Đã Khóa (Nhập Mã Mở)</span>
+                <span>{canUnlock ? 'Kỳ Đã Khóa – Mở Khóa' : 'Kỳ Đã Khóa Sổ'}</span>
               </button>
             ) : (
               <div className="px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-white/90 text-xs flex items-center gap-2">
                 <Unlock className="w-4 h-4 text-[#78C2AD]" />
-                <span>Kỳ Đánh Giá Đang Mở</span>
+                <span>
+                  {currentPeriod?.unlockedUntil
+                    ? `Đã mở khóa đến ${new Date(currentPeriod.unlockedUntil).toLocaleDateString('vi-VN')}`
+                    : 'Kỳ Đánh Giá Đang Mở'}
+                </span>
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Thông báo phản hồi hệ thống */}
       {feedback && (
         <div
           className={`p-4 rounded-xl flex items-start gap-3 shadow-sm border transition animate-in fade-in ${
@@ -394,72 +472,69 @@ export const EarlyChildhoodEvaluationTab: React.FC = () => {
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
           )}
           <div className="flex-1 text-xs sm:text-sm leading-relaxed">{feedback.message}</div>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer"
-          >
+          <button onClick={() => setFeedback(null)} className="text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer">
             Đóng
           </button>
         </div>
       )}
 
-      {/* Thanh Tham Số Lọc & Thẻ Tiến Độ (Toolbar & Progress) */}
+      {/* Toolbar & Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Bộ Lọc Toolbar */}
         <div className="lg:col-span-8 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <Layers className="w-4 h-4 text-[#275A4E]" />
-            <h3 className="text-sm font-bold text-slate-800">
-              Thiết Lập Kỳ Đánh Giá & Chọn Lớp
-            </h3>
+            <h3 className="text-sm font-bold text-slate-800">Thiết Lập Kỳ Đánh Giá & Chọn Lớp</h3>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* 1. Niên Khóa */}
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Niên Khóa Học
-              </label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Niên Khóa Học</label>
               <select
                 value={selectedAcademicYear}
                 onChange={(e) => setSelectedAcademicYear(e.target.value)}
-                className="w-full h-11 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#275A4E] text-slate-800 cursor-pointer"
+                className="w-full h-11 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-800 cursor-pointer"
               >
-                <option value="2026-2027">Năm học 2026 - 2027 (Hiện hành)</option>
-                <option value="2025-2026">Năm học 2025 - 2026</option>
+                {[0, -1].map((offset) => {
+                  const start = Number(currentAcademicYear().slice(0, 4)) + offset;
+                  const y = `${start}-${start + 1}`;
+                  return (
+                    <option key={y} value={y}>
+                      Năm học {y}
+                      {offset === 0 ? ' (Hiện hành)' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
-            {/* 2. Học Kỳ */}
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Đợt / Học Kỳ Đánh Giá
-              </label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Đợt / Học Kỳ Đánh Giá</label>
               <select
                 value={selectedTerm}
-                onChange={(e) => setSelectedTerm(e.target.value as EvaluationTerm)}
-                className="w-full h-11 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#275A4E] text-slate-800 cursor-pointer"
+                onChange={(e) => setSelectedTerm(e.target.value)}
+                className="w-full h-11 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-800 cursor-pointer"
               >
-                <option value="SEMESTER_1">Học kỳ I (Cuối tháng 12)</option>
-                <option value="SEMESTER_2">Học kỳ II (Cuối tháng 05)</option>
-                <option value="FULL_YEAR">Tổng kết Cả Năm Học</option>
+                {periods.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.label}
+                    {p.locked ? ' – đã khóa sổ' : ''}
+                  </option>
+                ))}
               </select>
             </div>
 
-            {/* 3. Lớp Học */}
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Lớp Học Mục Tiêu
-              </label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Lớp Học</label>
               <select
                 value={selectedClassId}
                 onChange={(e) => setSelectedClassId(e.target.value)}
                 disabled={isLoadingClasses}
-                className="w-full h-11 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#275A4E] text-slate-800 cursor-pointer"
+                className="w-full h-11 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-800 cursor-pointer"
               >
-                {classesData.map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.name} {cls.ageGroup ? `(${cls.ageGroup})` : ''}
+                {classes.length === 0 && <option value="">{isTeacher ? 'Chưa được phân công lớp' : 'Chưa có lớp'}</option>}
+                {classes.map((cls) => (
+                  <option key={cls.classId} value={cls.classId}>
+                    {cls.className} {cls.gradeLevel ? `(${cls.gradeLevel})` : ''}
                   </option>
                 ))}
               </select>
@@ -470,17 +545,19 @@ export const EarlyChildhoodEvaluationTab: React.FC = () => {
             <div className="flex items-center gap-2">
               <Info className="w-4 h-4 text-[#275A4E]" />
               <span>
-                Phòng học: <strong>{selectedClass?.roomNumber || 'P.102 Mầm Non'}</strong> • Giáo viên phụ trách: <strong>{selectedClass?.teacherName || 'Cô Bùi Thị Mai'}</strong>
+                Đã trình: <strong>{submittedCount}</strong> / {totalStudents} trẻ
+                {isDirty && <span className="ml-2 text-amber-600 font-semibold">• Có thay đổi chưa lưu</span>}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-slate-400">
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Hạn chót Thông tư 28: 15/01/2027</span>
-            </div>
+            {currentPeriod && (
+              <div className={`flex items-center gap-1.5 ${currentPeriod.overdue ? 'text-rose-600 font-semibold' : 'text-slate-400'}`}>
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Hạn chót {currentPeriod.name}: {currentPeriod.deadlineText}</span>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Thẻ Đếm Tiến Độ Đánh Giá Lớp (Progress Card) */}
         <div className="lg:col-span-4 bg-gradient-to-br from-slate-50 to-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -492,15 +569,10 @@ export const EarlyChildhoodEvaluationTab: React.FC = () => {
                 {progressPercent}% Hoàn thành
               </span>
             </div>
-
             <div className="flex items-baseline gap-2 mb-3">
-              <span className="text-2xl sm:text-3xl font-extrabold text-[#1E4D40]">
-                {completedStudents}
-              </span>
+              <span className="text-2xl sm:text-3xl font-extrabold text-[#1E4D40]">{completedStudents}</span>
               <span className="text-sm font-bold text-slate-400">/ {totalStudents} học sinh</span>
             </div>
-
-            {/* Thanh Progress Bar */}
             <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60">
               <div
                 className="h-full bg-gradient-to-r from-[#275A4E] to-[#78C2AD] rounded-full transition-all duration-500"
@@ -509,448 +581,238 @@ export const EarlyChildhoodEvaluationTab: React.FC = () => {
             </div>
           </div>
 
-          {/* Nút Hành Động Lưu Bản Nháp & Trình Duyệt */}
-          <div className="flex items-center gap-2 mt-4 pt-3 border-t border-slate-100">
-            <button
-              onClick={handleSaveDraft}
-              disabled={saveEvaluationsMutation.isPending}
-              className="flex-1 py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px]"
-            >
-              <Save className="w-4 h-4 text-slate-500" />
-              <span>Lưu Bản Nháp</span>
-            </button>
-
-            <button
-              onClick={handleSubmitToAcademicOffice}
-              disabled={saveEvaluationsMutation.isPending}
-              className="flex-1 py-2.5 px-3 rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-md shadow-[#275A4E]/20 cursor-pointer min-h-[44px]"
-            >
-              <Send className="w-4 h-4" />
-              <span>Trình Giáo Vụ</span>
-            </button>
-          </div>
+          {isTeacher && (
+            <div className="flex items-center gap-2 mt-4 pt-3 border-t border-slate-100">
+              <button
+                onClick={() => save(true)}
+                disabled={isSaving || totalStudents === 0}
+                className="flex-1 py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px] disabled:opacity-50"
+              >
+                <Save className="w-4 h-4 text-slate-500" />
+                <span>Lưu Bản Nháp</span>
+              </button>
+              <button
+                onClick={() => save(false)}
+                disabled={isSaving || totalStudents === 0}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-md shadow-[#275A4E]/20 cursor-pointer min-h-[44px] disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+                <span>Lưu & Trình Duyệt</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Hướng Dẫn Điều Hướng Bằng Bàn Phím (Keyboard Navigation Tip) */}
-      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs text-slate-600">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 bg-white border border-slate-300 rounded font-mono font-bold text-slate-700 text-[11px]">
-            Tab
-          </span>
-          <span className="px-2 py-0.5 bg-white border border-slate-300 rounded font-mono font-bold text-slate-700 text-[11px]">
-            ↑ / ↓ / ← / →
-          </span>
-          <span>
-            Dùng các phím Tab và Mũi tên để di chuyển nhanh giữa các ô đánh giá và nhận xét của học sinh.
-          </span>
-        </div>
-        <span className="hidden sm:inline text-slate-400 font-medium">
-          Mẫu chuẩn: Thông tư 28/2016/TT-BGDĐT
-        </span>
-      </div>
-
-      {/* Bảng Nhập Liệu Đánh Giá Cả Lớp (Class Evaluation Matrix Grid) */}
+      {/* Ma trận */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-[#1E4D40] flex items-center gap-2">
               <Award className="w-5 h-5 text-[#275A4E]" />
-              <span>Ma Trận Đánh Giá 5 Lĩnh Vực Cả Lớp</span>
+              <span>Ma Trận Đánh Giá 5 Lĩnh Vực Cả Lớp {currentPeriod ? `– ${currentPeriod.label}` : ''}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Nhấp chọn "Đạt" hoặc "Cần rèn luyện" cho từng lĩnh vực theo Thông tư 28/2016/TT-BGDĐT
+              Chọn "Đạt" hoặc "Cần rèn" cho từng lĩnh vực. Dùng Tab / phím mũi tên để di chuyển nhanh giữa các ô.
             </p>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Đạt chuẩn (5 điểm)
-            </span>
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 font-semibold border border-amber-200">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              Cần rèn luyện (2 điểm)
-            </span>
           </div>
         </div>
 
-        {/* Bảng dữ liệu có cuộn ngang trên thiết bị nhỏ */}
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[1050px]">
             <thead>
               <tr className="bg-slate-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
                 <th className="py-3 px-3 w-12 text-center">STT</th>
                 <th className="py-3 px-4 w-56">Thông Tin Học Sinh</th>
-                <th className="py-3 px-3 text-center w-36">
-                  1. Thể Chất
-                  <span className="block font-normal text-[10px] text-slate-400 lowercase">
-                    vận động thô & tinh
-                  </span>
-                </th>
-                <th className="py-3 px-3 text-center w-36">
-                  2. Nhận Thức
-                  <span className="block font-normal text-[10px] text-slate-400 lowercase">
-                    toán & khoa học
-                  </span>
-                </th>
-                <th className="py-3 px-3 text-center w-36">
-                  3. Ngôn Ngữ
-                  <span className="block font-normal text-[10px] text-slate-400 lowercase">
-                    nghe hiểu & phát âm
-                  </span>
-                </th>
-                <th className="py-3 px-3 text-center w-40">
-                  4. Tình Cảm & XH
-                  <span className="block font-normal text-[10px] text-slate-400 lowercase">
-                    cảm xúc & bạn bè
-                  </span>
-                </th>
-                <th className="py-3 px-3 text-center w-36">
-                  5. Thẩm Mỹ
-                  <span className="block font-normal text-[10px] text-slate-400 lowercase">
-                    hát & tạo hình
-                  </span>
-                </th>
+                {DOMAINS.map((d) => (
+                  <th key={d.key} className="py-3 px-3 text-center w-36">
+                    {d.label}
+                    <span className="block font-normal text-[10px] text-slate-400 lowercase">{d.hint}</span>
+                  </th>
+                ))}
                 <th className="py-3 px-4">Nhận Xét Sư Phạm Của Cô</th>
                 <th className="py-3 px-3 text-center w-28">Biểu Đồ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {isLoadingStudents ? (
+              {isLoadingStudents || isLoadingSaved ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="w-8 h-8 border-4 border-[#275A4E] border-t-transparent rounded-full animate-spin" />
-                      <span>Đang tải danh sách học sinh của lớp...</span>
+                      <span>Đang tải danh sách học sinh và phiếu đã lưu...</span>
                     </div>
                   </td>
                 </tr>
               ) : matrixStudents.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-400">
-                    Không có học sinh nào trong lớp đã chọn.
+                    Không có học sinh đang học nào trong lớp đã chọn.
                   </td>
                 </tr>
               ) : (
-                matrixStudents.map((student, idx) => (
-                  <tr
-                    key={student.studentId}
-                    className="hover:bg-slate-50/60 transition-colors group"
-                  >
-                    {/* STT */}
-                    <td className="py-3.5 px-3 text-center font-bold text-slate-400">
-                      {idx + 1}
-                    </td>
-
-                    {/* Thông tin bé */}
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-slate-100 text-[#275A4E] font-bold text-xs flex items-center justify-center shrink-0 border border-slate-200">
-                          {student.avatarUrl ? (
-                            <img
-                              src={student.avatarUrl}
-                              alt={student.studentName}
-                              className="w-full h-full rounded-xl object-cover"
-                            />
-                          ) : (
-                            student.studentName.charAt(0)
-                          )}
+                matrixStudents.map((student, idx) => {
+                  const locked = isEvaluationLocked || isRowLocked(student.studentId);
+                  return (
+                    <tr key={student.studentId} className={`transition-colors ${locked ? 'bg-slate-50/50' : 'hover:bg-slate-50/60'}`}>
+                      <td className="py-3.5 px-3 text-center font-semibold text-slate-400">{idx + 1}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-800">{student.studentName}</div>
+                        <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                          <span>{student.studentCode}</span>
+                          {rowStatusBadge(student.studentId)}
                         </div>
-                        <div>
-                          <div className="font-bold text-slate-800 hover:text-[#275A4E] transition">
-                            {student.studentName}
-                          </div>
-                          <div className="text-[11px] text-slate-400 flex items-center gap-2">
-                            <span>{student.studentCode}</span>
-                            <span>•</span>
-                            <span>{student.gender}</span>
-                            <span>•</span>
-                            <span>{student.dateOfBirth}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* 1. Thể chất */}
-                    <td className="py-3.5 px-2 text-center">
-                      <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200">
-                        <button
-                          type="button"
+                        {savedStatusMap[student.studentId]?.status === 'NEEDS_REVISION' && savedStatusMap[student.studentId]?.reviewNote && (
+                          <div className="text-[10px] text-rose-600 mt-1">BGH: {savedStatusMap[student.studentId]?.reviewNote}</div>
+                        )}
+                      </td>
+                      {DOMAINS.map((d, dIdx) => {
+                        const value = (student.scores as any)[`${d.key}Status`] as DomainEvaluationStatus | null;
+                        return (
+                          <td key={d.key} className="py-3.5 px-3 text-center">
+                            <div
+                              className={`inline-flex p-0.5 rounded-lg border ${
+                                value ? 'border-slate-200 bg-slate-50' : 'border-rose-200 bg-rose-50/40'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                disabled={locked}
+                                ref={(el) => {
+                                  inputRefs.current[`cell-${idx}-${dIdx}`] = el;
+                                }}
+                                onKeyDown={(e) => handleKeyDown(e, idx, dIdx)}
+                                onClick={() => handleDomainStatusChange(student.studentId, d.key, 'PASS')}
+                                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition min-h-[32px] ${
+                                  value === 'PASS' ? 'bg-[#275A4E] text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                                } ${locked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                              >
+                                Đạt
+                              </button>
+                              <button
+                                type="button"
+                                disabled={locked}
+                                onClick={() => handleDomainStatusChange(student.studentId, d.key, 'DEVELOPING')}
+                                className={`px-2 py-1 rounded-md text-[11px] font-bold transition min-h-[32px] ${
+                                  value === 'DEVELOPING' ? 'bg-amber-500 text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                                } ${locked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                              >
+                                Cần rèn
+                              </button>
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="py-3.5 px-4">
+                        <textarea
+                          rows={2}
+                          disabled={locked}
                           ref={(el) => {
-                            inputRefs.current[`cell-${idx}-0`] = el;
+                            inputRefs.current[`cell-${idx}-5`] = el;
                           }}
-                          onKeyDown={(e) => handleKeyDown(e, idx, 0)}
-                          onClick={() => handleDomainStatusChange(student.studentId, 'physical', 'PASS')}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.physicalStatus === 'PASS'
-                              ? 'bg-[#275A4E] text-white shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Đạt
-                        </button>
+                          onKeyDown={(e) => handleKeyDown(e, idx, 5)}
+                          value={student.scores.teacherNotes}
+                          onChange={(e) => handleTeacherNotesChange(student.studentId, e.target.value)}
+                          placeholder="Nhập nhận xét chi tiết của cô..."
+                          className="w-full text-xs p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:ring-1 focus:ring-[#275A4E] resize-none bg-slate-50/50 focus:bg-white text-slate-700 disabled:opacity-70"
+                        />
+                      </td>
+                      <td className="py-3.5 px-3 text-center">
                         <button
                           type="button"
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'physical', 'DEVELOPING')
-                          }
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.physicalStatus === 'DEVELOPING'
-                              ? 'bg-amber-500 text-slate-900 shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
+                          onClick={() => setSelectedStudentForRadar(student)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-[#275A4E] hover:bg-[#275A4E] hover:text-white font-bold text-xs transition cursor-pointer min-h-[36px]"
                         >
-                          Cần rèn
+                          <span>Radar</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
                         </button>
-                      </div>
-                    </td>
-
-                    {/* 2. Nhận thức */}
-                    <td className="py-3.5 px-2 text-center">
-                      <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200">
-                        <button
-                          type="button"
-                          ref={(el) => {
-                            inputRefs.current[`cell-${idx}-1`] = el;
-                          }}
-                          onKeyDown={(e) => handleKeyDown(e, idx, 1)}
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'cognitive', 'PASS')
-                          }
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.cognitiveStatus === 'PASS'
-                              ? 'bg-[#275A4E] text-white shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Đạt
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'cognitive', 'DEVELOPING')
-                          }
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.cognitiveStatus === 'DEVELOPING'
-                              ? 'bg-amber-500 text-slate-900 shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Cần rèn
-                        </button>
-                      </div>
-                    </td>
-
-                    {/* 3. Ngôn ngữ */}
-                    <td className="py-3.5 px-2 text-center">
-                      <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200">
-                        <button
-                          type="button"
-                          ref={(el) => {
-                            inputRefs.current[`cell-${idx}-2`] = el;
-                          }}
-                          onKeyDown={(e) => handleKeyDown(e, idx, 2)}
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'language', 'PASS')
-                          }
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.languageStatus === 'PASS'
-                              ? 'bg-[#275A4E] text-white shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Đạt
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'language', 'DEVELOPING')
-                          }
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.languageStatus === 'DEVELOPING'
-                              ? 'bg-amber-500 text-slate-900 shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Cần rèn
-                        </button>
-                      </div>
-                    </td>
-
-                    {/* 4. Tình cảm & KNXH */}
-                    <td className="py-3.5 px-2 text-center">
-                      <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200">
-                        <button
-                          type="button"
-                          ref={(el) => {
-                            inputRefs.current[`cell-${idx}-3`] = el;
-                          }}
-                          onKeyDown={(e) => handleKeyDown(e, idx, 3)}
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'emotional', 'PASS')
-                          }
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.emotionalStatus === 'PASS'
-                              ? 'bg-[#275A4E] text-white shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Đạt
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'emotional', 'DEVELOPING')
-                          }
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.emotionalStatus === 'DEVELOPING'
-                              ? 'bg-amber-500 text-slate-900 shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Cần rèn
-                        </button>
-                      </div>
-                    </td>
-
-                    {/* 5. Thẩm mỹ */}
-                    <td className="py-3.5 px-2 text-center">
-                      <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200">
-                        <button
-                          type="button"
-                          ref={(el) => {
-                            inputRefs.current[`cell-${idx}-4`] = el;
-                          }}
-                          onKeyDown={(e) => handleKeyDown(e, idx, 4)}
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'aesthetic', 'PASS')
-                          }
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.aestheticStatus === 'PASS'
-                              ? 'bg-[#275A4E] text-white shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Đạt
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDomainStatusChange(student.studentId, 'aesthetic', 'DEVELOPING')
-                          }
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer min-h-[32px] ${
-                            student.scores.aestheticStatus === 'DEVELOPING'
-                              ? 'bg-amber-500 text-slate-900 shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          Cần rèn
-                        </button>
-                      </div>
-                    </td>
-
-                    {/* Nhận xét sư phạm */}
-                    <td className="py-3.5 px-4">
-                      <textarea
-                        rows={1}
-                        ref={(el) => {
-                          inputRefs.current[`cell-${idx}-5`] = el;
-                        }}
-                        onKeyDown={(e) => handleKeyDown(e, idx, 5)}
-                        value={student.scores.teacherNotes}
-                        onChange={(e) => handleTeacherNotesChange(student.studentId, e.target.value)}
-                        placeholder="Nhập nhận xét chi tiết của cô..."
-                        className="w-full text-xs p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:ring-1 focus:ring-[#275A4E] resize-none bg-slate-50/50 focus:bg-white text-slate-700"
-                      />
-                    </td>
-
-                    {/* Xem Radar Chart Button */}
-                    <td className="py-3.5 px-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedStudentForRadar(student)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-[#275A4E] hover:bg-[#275A4E] hover:text-white font-bold text-xs transition cursor-pointer min-h-[36px]"
-                      >
-                        <span>Radar</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Footer bảng ma trận */}
         <div className="p-4 bg-slate-50/80 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
           <div>
-            Hiển thị <strong>{matrixStudents.length}</strong> học sinh trong lớp • Mã biểu mẫu TT-28/GDĐT
+            Hiển thị <strong>{matrixStudents.length}</strong> học sinh • Mẫu TT-28/GDĐT
           </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => {
-                // Đặt lại mặc định
-                setFeedback({
-                  type: 'warning',
-                  message: 'Đã hoàn tác các thay đổi chưa lưu trên bảng ma trận.',
-                });
-              }}
-              className="flex items-center gap-1.5 text-slate-500 hover:text-slate-800 font-semibold cursor-pointer min-h-[44px]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Hoàn Tác</span>
-            </button>
-            <button
-              onClick={handleSubmitToAcademicOffice}
-              className="px-4 py-2 rounded-xl bg-[#275A4E] text-white font-bold hover:bg-[#1E4D40] transition cursor-pointer min-h-[44px]"
-            >
-              Lưu & Trình Cán Bộ Giáo Vụ
-            </button>
-          </div>
+          {isTeacher && (
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => {
+                  buildMatrix();
+                  setFeedback({ type: 'warning', message: 'Đã hoàn tác các thay đổi chưa lưu, khôi phục dữ liệu đã lưu trên máy chủ.' });
+                }}
+                disabled={!isDirty}
+                className="flex items-center gap-1.5 text-slate-500 hover:text-slate-800 font-semibold cursor-pointer min-h-[44px] disabled:opacity-40"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Hoàn Tác</span>
+              </button>
+              <button
+                onClick={() => save(true)}
+                disabled={isSaving || totalStudents === 0}
+                className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition cursor-pointer min-h-[44px] disabled:opacity-50"
+              >
+                Lưu Bản Nháp
+              </button>
+              <button
+                onClick={() => save(false)}
+                disabled={isSaving || totalStudents === 0}
+                className="px-4 py-2 rounded-xl bg-[#275A4E] text-white font-bold hover:bg-[#1E4D40] transition cursor-pointer min-h-[44px] disabled:opacity-50"
+              >
+                Lưu & Trình Duyệt
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Modal Biểu Đồ Radar Mạng Nhện 5 Trục (Recharts) */}
       <EarlyChildhoodRadarModal
         student={selectedStudentForRadar}
         isOpen={!!selectedStudentForRadar}
         onClose={() => setSelectedStudentForRadar(null)}
-        ageGroupName={selectedClass?.ageGroup || 'Khối Mầm (3 - 4 Tuổi)'}
-        termLabel={
-          selectedTerm === 'SEMESTER_1'
-            ? 'Học kỳ I'
-            : selectedTerm === 'SEMESTER_2'
-            ? 'Học kỳ II'
-            : 'Tổng kết Cả Năm'
-        }
+        ageGroupName={selectedClass?.className || ''}
+        termLabel={currentPeriod?.label || ''}
       />
 
-      {/* Modal Nhập Mã Mở Khóa Giáo Vụ */}
-      {showUnlockModal && (
+      {/* Modal mở khóa kỳ (Cán bộ Giáo vụ) */}
+      {showUnlockModal && canUnlock && currentPeriod && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center gap-3 text-amber-600">
               <Lock className="w-6 h-6" />
-              <h3 className="text-base font-bold text-slate-900">
-                Mở Khóa Đánh Giá Học Kỳ
-              </h3>
+              <h3 className="text-base font-bold text-slate-900">Mở Khóa Kỳ Đánh Giá {currentPeriod.label}</h3>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              <strong>Lưu ý:</strong> Thời hạn đánh giá học kỳ đã kết thúc ({'>'} 30 ngày). Để chỉnh sửa dữ liệu phát triển của học sinh, vui lòng nhập mã phê duyệt ủy quyền do Cán bộ Giáo vụ cấp.
+              Kỳ đã quá hạn chót {currentPeriod.deadlineText}. Mở khóa cho lớp <strong>{selectedClass?.className}</strong> để giáo viên
+              tiếp tục lưu / chỉnh sửa phiếu trong thời gian cho phép.
             </p>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Mã Phê Duyệt Của Giáo Vụ (Unlock Code)
-              </label>
-              <input
-                type="text"
-                placeholder="Nhập mã ví dụ: GIAOVU2026..."
-                value={unlockCodeInput}
-                onChange={(e) => setUnlockCodeInput(e.target.value)}
-                className="w-full h-11 px-3 text-sm rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#275A4E]"
-              />
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Số ngày</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={unlockDays}
+                  onChange={(e) => setUnlockDays(Number(e.target.value))}
+                  className="w-full h-10 px-3 text-sm rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Lý do mở khóa *</label>
+                <input
+                  type="text"
+                  value={unlockReason}
+                  onChange={(e) => setUnlockReason(e.target.value)}
+                  placeholder="VD: Bổ sung phiếu trẻ nghỉ ốm dài ngày"
+                  className="w-full h-10 px-3 text-sm rounded-xl border border-slate-300"
+                />
+              </div>
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -960,7 +822,7 @@ export const EarlyChildhoodEvaluationTab: React.FC = () => {
                 Hủy Bỏ
               </button>
               <button
-                onClick={handleUnlockWithCode}
+                onClick={handleUnlock}
                 className="px-4 py-2.5 rounded-xl bg-[#275A4E] text-white text-xs font-bold hover:bg-[#1E4D40] transition cursor-pointer min-h-[44px]"
               >
                 Xác Nhận Mở Khóa

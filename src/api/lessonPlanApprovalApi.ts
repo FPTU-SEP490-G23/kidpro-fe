@@ -14,10 +14,24 @@ export interface LessonPlanApprovalDto {
   objectives: string;
   activities: string;
   materials: string;
-  status: 'PENDING' | 'APPROVED' | 'REVISION_REQUESTED';
+  /** PENDING = chờ BGH phê duyệt (ACADEMIC_APPROVED: trạng thái cũ, server đã quy về PENDING) */
+  status: 'DRAFT' | 'PENDING' | 'ACADEMIC_APPROVED' | 'APPROVED' | 'REVISION_REQUESTED';
+  statusLabel?: string;
   reviewNotes?: string;
+  reviewComment?: string;
+  reviewerRole?: 'GIAO_VU' | 'BGH';
+  academicReviewNotes?: string;
+  academicReviewerName?: string;
+  academicReviewedAt?: string;
+  reviewerName?: string;
+  reviewedAt?: string;
   submittedDate: string;
   deadlineDate: string;
+  submittedAt?: string;
+  deadlineAt?: string;
+  submittedLate?: boolean;
+  weekRange?: string;
+  fileUrl?: string;
   message?: string;
 }
 

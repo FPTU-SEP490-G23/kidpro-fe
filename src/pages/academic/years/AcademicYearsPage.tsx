@@ -94,12 +94,14 @@ export const AcademicYearsPage: React.FC = () => {
 
   // Mutation Kích hoạt (Chuyển sang ACTIVE)
   const activateMutation = useMutation({
-    mutationFn: async (id: string) => {
-      return await academicYearApi.updateStatus(id, 'ACTIVE');
+    mutationFn: async ({ id, replaceActive }: { id: string; replaceActive: boolean }) => {
+      return await academicYearApi.updateStatus(id, 'ACTIVE', replaceActive);
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['academic-years-list'] });
       queryClient.invalidateQueries({ queryKey: ['active-academic-year'] });
+      queryClient.invalidateQueries({ queryKey: ['academic-year-active'] });
+      queryClient.invalidateQueries({ queryKey: ['academicYears'] });
       success(data?.notes || 'Đã kích hoạt áp dụng niên khóa mới thành công.');
     },
     onError: (err: any) => {
@@ -123,6 +125,27 @@ export const AcademicYearsPage: React.FC = () => {
       setDeletingId(null);
     },
   });
+
+  // Kích hoạt niên khóa: nếu đang có niên khóa ACTIVE khác, hỏi BGH xác nhận chuyển niên khóa cũ sang lưu trữ
+  // để hệ thống luôn chỉ có 01 niên khóa ACTIVE.
+  const handleActivate = async (item: AcademicYear) => {
+    const currentActive = await academicYearApi.getActiveAcademicYear();
+    if (currentActive && currentActive.id !== item.id) {
+      const ok = window.confirm(
+        `Niên khóa ${currentActive.name} đang được áp dụng (ACTIVE).
+` +
+          `Kích hoạt niên khóa ${item.name} sẽ chuyển niên khóa ${currentActive.name} sang trạng thái lưu trữ (CLOSED).
+
+` +
+          'Bạn có chắc chắn muốn tiếp tục?'
+      );
+      if (!ok) return;
+      activateMutation.mutate({ id: item.id, replaceActive: true });
+      return;
+    }
+    if (!window.confirm(`Kích hoạt áp dụng niên khóa ${item.name}?`)) return;
+    activateMutation.mutate({ id: item.id, replaceActive: false });
+  };
 
   const handleOpenCreate = () => {
     setEditingYear(null);
@@ -314,9 +337,10 @@ export const AcademicYearsPage: React.FC = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => activateMutation.mutate(item.id)}
+                                onClick={() => handleActivate(item)}
                                 disabled={activateMutation.isPending}
-                                title="Kích hoạt áp dụng chính thức niên khóa này (ACTIVE)"
+                                title="Kích hoạt áp dụng niên khóa này"
+                                aria-label="Kích hoạt áp dụng niên khóa này"
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 mr-1"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -330,9 +354,10 @@ export const AcademicYearsPage: React.FC = () => {
                             <>
                               <button
                                 type="button"
-                                onClick={() => activateMutation.mutate(item.id)}
+                                onClick={() => handleActivate(item)}
                                 disabled={activateMutation.isPending}
-                                title="Kích hoạt chính thức đưa vào vận hành ACTIVE"
+                                title="Kích hoạt áp dụng niên khóa này"
+                                aria-label="Kích hoạt áp dụng niên khóa này"
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 mr-1"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />

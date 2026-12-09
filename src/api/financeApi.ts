@@ -79,8 +79,17 @@ export const financeApi = {
     return axiosClient.post<StudentDiscountDto>('/finance/discount-policies/students', data);
   },
 
-  removeStudentDiscount: (studentDiscountId: number) => {
-    return axiosClient.delete<{ message: string }>(`/finance/discount-policies/students/${studentDiscountId}`);
+  removeStudentDiscount: (studentDiscountId: number, reason?: string) => {
+    return axiosClient.delete<{ message: string }>(`/finance/discount-policies/students/${studentDiscountId}`, {
+      params: reason ? { reason } : undefined,
+    });
+  },
+
+  /** Đồng bộ ưu đãi anh/chị em (con thứ 2 trở đi) – BUG_WF13_05 */
+  syncSiblingDiscounts: () => {
+    return axiosClient.post<{ assigned: number; removed: number; message: string }>(
+      '/finance/discount-policies/students/sync-siblings'
+    );
   },
 
   // ==========================================

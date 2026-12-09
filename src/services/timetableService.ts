@@ -23,7 +23,8 @@ export interface TimetableResponse {
   weekNumber: number;
   startDate?: string;
   endDate?: string;
-  status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+  status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'NEEDS_REVISION';
+  reviewNotes?: string;
   items: TimetableItemDTO[];
 }
 
@@ -59,6 +60,16 @@ export const timetableService = {
   copyPreviousWeek: async (payload: CopyPreviousWeekPayload): Promise<TimetableResponse> => {
     const res: any = await axiosClient.post('/timetables/copy-previous-week', payload);
     return res?.data !== undefined ? res.data : res;
+  },
+
+  /** MSG-069: kiểm tra khung ăn trưa / ngủ trưa bắt buộc (cùng quy tắc với backend khi lưu). */
+  checkMealAndNap: async (items: TimetableItemDTO[]): Promise<{ valid: boolean; message: string }> => {
+    const res: any = await axiosClient.post('/timetables/check-meal-nap', { items });
+    const data = res?.data !== undefined ? res.data : res;
+    return {
+      valid: Boolean(data?.valid),
+      message: data?.message || res?.message || 'Thời khóa biểu đã bố trí đầy đủ khung ăn trưa và ngủ trưa.',
+    };
   },
 
   getBusyTeachers: async (params: {

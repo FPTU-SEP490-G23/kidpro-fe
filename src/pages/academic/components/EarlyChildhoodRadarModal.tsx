@@ -149,7 +149,7 @@ export const EarlyChildhoodRadarModal: React.FC<EarlyChildhoodRadarModalProps> =
                   Lưu ý Sư phạm & Tư vấn Tâm lý (Thông tư 28/2016/TT-BGDĐT)
                 </h4>
                 <p className="text-xs text-amber-800 mt-1 leading-relaxed">
-                  <strong>Lưu ý:</strong> Trẻ có dấu hiệu chậm phát triển ở nhiều chỉ số ({developingCount}/5 lĩnh vực cần rèn luyện). Đề xuất trao đổi nhẹ nhàng với phụ huynh và chuyên gia tâm lý để xây dựng kế hoạch can thiệp sớm phù hợp.
+                  <strong>MSG-265:</strong> Trẻ có dấu hiệu chậm phát triển ở nhiều chỉ số ({developingCount}/5 lĩnh vực cần rèn luyện). Đề xuất trao đổi nhẹ nhàng với phụ huynh và chuyên gia tâm lý để xây dựng kế hoạch can thiệp sớm phù hợp.
                 </p>
               </div>
             </div>
@@ -374,7 +374,7 @@ export const EarlyChildhoodRadarModal: React.FC<EarlyChildhoodRadarModalProps> =
               Nhận xét định tính sư phạm của giáo viên chủ nhiệm
             </h4>
             <p className="text-xs text-slate-600 italic leading-relaxed">
-              "{scores.teacherNotes || 'Bé ngoan, tích cực tham gia các hoạt động trong ngày của lớp.'}"
+              "{scores.teacherNotes || 'Giáo viên chưa nhập nhận xét.'}"
             </p>
           </div>
         </div>

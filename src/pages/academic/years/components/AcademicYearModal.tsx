@@ -34,11 +34,21 @@ const academicYearSchema = z
   })
   .refine(
     (data) => {
+      if (!data.startDate || !data.endDate) return true;
+      return new Date(data.endDate).getTime() > new Date(data.startDate).getTime();
+    },
+    {
+      message: 'Ngày kết thúc phải sau ngày bắt đầu.',
+      path: ['endDate'],
+    }
+  )
+  .refine(
+    (data) => {
       const weeks = calculateWeeksBetween(data.startDate, data.endDate);
       return weeks >= 35;
     },
     {
-      message: 'Năm học phải đảm bảo tối thiểu 35 tuần thực học theo đúng khung thời gian của Bộ GD&ĐT.',
+      message: 'MSG-034: Năm học phải đảm bảo tối thiểu 35 tuần thực học theo đúng khung thời gian của Bộ GD&ĐT.',
       path: ['endDate'],
     }
   );
@@ -99,6 +109,21 @@ export const AcademicYearModal: React.FC<AcademicYearModalProps> = ({
   }, [startDateWatch, endDateWatch]);
 
   const isWeeksValid = calculatedWeeks >= 35;
+
+  // Ngày kết thúc phải sau ngày bắt đầu (kiểm tra ngay khi nhập, không đợi bấm lưu)
+  const isDateOrderInvalid = useMemo(() => {
+    if (!startDateWatch || !endDateWatch) return false;
+    const start = new Date(startDateWatch).getTime();
+    const end = new Date(endDateWatch).getTime();
+    if (isNaN(start) || isNaN(end)) return false;
+    return end <= start;
+  }, [startDateWatch, endDateWatch]);
+
+  const liveDateError = isDateOrderInvalid
+    ? 'Ngày kết thúc năm học phải sau ngày bắt đầu. Vui lòng kiểm tra lại.'
+    : startDateWatch && endDateWatch && !isWeeksValid
+      ? 'MSG-034: Năm học phải đảm bảo tối thiểu 35 tuần thực học theo đúng khung thời gian của Bộ GD&ĐT.'
+      : '';
 
   // Điền dữ liệu khi sửa
   useEffect(() => {
@@ -224,10 +249,12 @@ export const AcademicYearModal: React.FC<AcademicYearModalProps> = ({
                   }`}
                 />
               </div>
-              {errors.endDate && (
+              {(isDateOrderInvalid || errors.endDate) && (
                 <p className="mt-1 text-xs text-rose-500 flex items-center gap-1 font-medium">
                   <AlertCircle className="w-3.5 h-3.5" />
-                  {errors.endDate.message}
+                  {isDateOrderInvalid
+                    ? 'Ngày kết thúc phải sau ngày bắt đầu.'
+                    : errors.endDate?.message}
                 </p>
               )}
             </div>
@@ -272,6 +299,16 @@ export const AcademicYearModal: React.FC<AcademicYearModalProps> = ({
             </div>
           </div>
 
+          {liveDateError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>{liveDateError}</span>
+            </div>
+          )}
+
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
             <button
@@ -284,7 +321,7 @@ export const AcademicYearModal: React.FC<AcademicYearModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isLoading || !isWeeksValid}
+              disabled={isLoading || !isWeeksValid || isDateOrderInvalid}
               className="px-6 py-2.5 rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white text-xs font-bold transition flex items-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
             >
               <Save className="w-4 h-4" />

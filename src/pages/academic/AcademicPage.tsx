@@ -316,6 +316,7 @@ export const AcademicPage: React.FC = () => {
     if (location.pathname === '/academic/guardians' || location.pathname === '/academic/safety-guardians') return 'guardians';
     if (location.pathname === '/academic/allergies') return 'allergies';
     if (location.pathname === '/academic/lesson-plan-approvals') return 'lesson_plan_approvals';
+    if (location.pathname === '/academic/evaluations') return 'evaluations';
     if (location.pathname === '/academic/health-reports') return 'health_reports';
     if (location.pathname === '/academic/club-assignments') return 'club_assignments';
     if (location.pathname === '/academic/late-care-assignments') return 'late_care_assignments';

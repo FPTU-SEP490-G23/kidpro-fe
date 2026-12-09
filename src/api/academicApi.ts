@@ -116,6 +116,10 @@ export const academicApi = {
   reviewLessonPlan: (id: string, data: ReviewLessonPlanPayload | { status: 'APPROVED' | 'REVISION_REQUESTED'; reviewNotes?: string }) => {
     return axiosClient.put<WeeklyLessonPlan>(`/academic/lesson-plans/${id}/review`, data);
   },
+  /** Cấp 1 – Cán bộ Giáo vụ thẩm định giáo án: APPROVED (chuyển BGH) | REVISION_REQUESTED (trả giáo viên). */
+  academicReviewLessonPlan: (id: string, data: { action: 'APPROVED' | 'REVISION_REQUESTED'; reviewNotes?: string }) => {
+    return axiosClient.post(`/academic/lesson-plans/${id}/academic-review`, data);
+  },
   sendLessonPlanNotification: (data: { title: string; content: string; targetRole: string; classId?: string }) => {
     return axiosClient.post('/comms/announcements', data);
   },

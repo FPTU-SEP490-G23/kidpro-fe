@@ -51,6 +51,10 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
   const [selectedPolicyId, setSelectedPolicyId] = useState<string>('');
   const [appliedDate, setAppliedDate] = useState<string>(toLocalDateStr());
 
+  const [removeTarget, setRemoveTarget] = useState<StudentDiscountDto | null>(null);
+  const [removeReason, setRemoveReason] = useState<string>('');
+  const [syncing, setSyncing] = useState<boolean>(false);
+
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (type: 'success' | 'error', message: string) => {
@@ -167,14 +171,40 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
     }
   };
 
-  const handleRemoveStudentDiscount = async (id: number, studentName: string) => {
-    if (!window.confirm(`Hủy áp dụng chính sách miễn giảm cho học sinh "${studentName}"?`)) return;
+  const openRemoveModal = (sd: StudentDiscountDto) => {
+    setRemoveTarget(sd);
+    setRemoveReason('');
+  };
+
+  const handleConfirmRemove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!removeTarget) return;
+    const reason = removeReason.trim();
+    if (removeTarget.autoAssigned && !reason) {
+      showToast('error', 'Ưu đãi do hệ thống tự gán. Vui lòng nhập lý do khi gỡ.');
+      return;
+    }
     try {
-      await financeApi.removeStudentDiscount(id);
+      await financeApi.removeStudentDiscount(removeTarget.studentDiscountId, reason || undefined);
       showToast('success', 'Đã hủy miễn giảm của học sinh.');
+      setRemoveTarget(null);
       fetchAllData();
     } catch (err: any) {
       showToast('error', err?.response?.data?.message || 'Lỗi khi hủy miễn giảm.');
+    }
+  };
+
+  const handleSyncSiblings = async () => {
+    try {
+      setSyncing(true);
+      const res: any = await financeApi.syncSiblingDiscounts();
+      const data = res?.data || res;
+      showToast('success', data?.message || 'Đã đồng bộ ưu đãi anh/chị em.');
+      fetchAllData();
+    } catch (err: any) {
+      showToast('error', err?.response?.data?.message || 'Không thể đồng bộ ưu đãi anh/chị em.');
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -182,7 +212,7 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
     <div className="space-y-6">
       {toast && (
         <div
-          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-white transition-all transform animate-bounce ${
+          className={`fixed top-5 right-5 z-[9999] flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-white transition-all transform animate-bounce ${
             toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
           }`}
         >
@@ -366,6 +396,16 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
               />
             </div>
 
+            <div className="flex items-center gap-2">
+            <button
+              onClick={handleSyncSiblings}
+              disabled={syncing}
+              title="Tự gán ưu đãi cho con thứ 2 trở đi (theo ngày nhập học) và gỡ ưu đãi không còn hợp lệ"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+              Đồng bộ ưu đãi anh/chị em
+            </button>
             <button
               onClick={() => {
                 setSelectedStudentId('');
@@ -377,6 +417,7 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
               <UserCheck className="w-4 h-4" />
               Gán ưu đãi cho học sinh
             </button>
+            </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
@@ -412,7 +453,17 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-slate-800">{sd.studentName}</td>
                         <td className="py-3.5 px-4 text-slate-600">{sd.className}</td>
-                        <td className="py-3.5 px-4 font-medium text-indigo-700">{sd.policyName}</td>
+                        <td className="py-3.5 px-4 font-medium text-indigo-700">
+                          {sd.policyName}
+                          {sd.autoAssigned && (
+                            <span
+                              className="ml-2 inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sky-50 text-sky-700 border border-sky-200"
+                              title="Hệ thống tự gán do phụ huynh có từ 2 con đang học tại trường"
+                            >
+                              Tự động
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3.5 px-4 font-bold text-emerald-600">
                           {sd.discountPercentage > 0
                             ? `Giảm ${sd.discountPercentage}%`
@@ -421,7 +472,7 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
                         <td className="py-3.5 px-4 text-slate-500 text-xs">{sd.appliedDate}</td>
                         <td className="py-3.5 px-4 text-right">
                           <button
-                            onClick={() => handleRemoveStudentDiscount(sd.studentDiscountId, sd.studentName)}
+                            onClick={() => openRemoveModal(sd)}
                             className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
                             title="Hủy ưu đãi"
                           >
@@ -597,6 +648,64 @@ export const DiscountPolicyTab: React.FC<DiscountPolicyTabProps> = ({ isBgh = fa
                   className="px-5 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm"
                 >
                   Xác nhận gán
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Hủy gán ưu đãi */}
+      {removeTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-800">Hủy áp dụng ưu đãi</h3>
+              <button
+                type="button"
+                onClick={() => setRemoveTarget(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmRemove} className="p-6 space-y-4">
+              <p className="text-sm text-slate-600">
+                Hủy chính sách <span className="font-semibold text-indigo-700">{removeTarget.policyName}</span> của học
+                sinh <span className="font-semibold text-slate-800">{removeTarget.studentName}</span>?
+              </p>
+              {removeTarget.autoAssigned && (
+                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                  Ưu đãi này do hệ thống tự gán. Sau khi gỡ, hệ thống sẽ không tự gán lại cho học sinh này
+                  (trừ khi Kế toán gán tay lại).
+                </p>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
+                  Lý do hủy {removeTarget.autoAssigned && <span className="text-rose-500">*</span>}
+                </label>
+                <textarea
+                  value={removeReason}
+                  onChange={(e) => setRemoveReason(e.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  placeholder="Nhập lý do hủy ưu đãi..."
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                />
+              </div>
+              <div className="flex gap-3 justify-end pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setRemoveTarget(null)}
+                  className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm"
+                >
+                  Xác nhận hủy
                 </button>
               </div>
             </form>

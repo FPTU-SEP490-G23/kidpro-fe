@@ -232,6 +232,17 @@ export const TuitionCalculationTab: React.FC = () => {
       };
       const res = await financeApi.generateBilling(payload);
       const data = (res as any)?.data || res;
+      const totalCreated = Number(data?.totalCreated ?? 0);
+      const totalSkipped = Number(data?.totalSkipped ?? 0);
+      if (totalCreated === 0 && totalSkipped > 0) {
+        showToast(
+          'error',
+          `Bảng tính học phí tháng ${selectedMonth}/${selectedYear} đã được tạo rồi (${totalSkipped} hóa đơn đã tồn tại). Không có hóa đơn mới nào được tạo.`
+        );
+        fetchInvoices();
+        fetchSummaryStatus();
+        return;
+      }
       showToast(
         'success',
         data.message || `Lập bảng tính học phí tháng ${selectedMonth}/${selectedYear} thành công.`
@@ -313,7 +324,7 @@ export const TuitionCalculationTab: React.FC = () => {
     <div className="space-y-6">
       {toast && (
         <div
-          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-white transition-all transform animate-bounce ${
+          className={`fixed top-5 right-5 z-[9999] flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-white transition-all transform animate-bounce ${
             toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
           }`}
         >

@@ -287,7 +287,7 @@ export const App: React.FC = () => {
             path="/bgh/evaluation-approvals"
             element={
               <ProtectedRoute allowedRoles={['BGH', 'SYSTEM_ADMIN']}>
-                <BghChildcareHubPage initialTab="quality-report" />
+                <BghChildcareHubPage initialTab="evaluations" />
               </ProtectedRoute>
             }
           />
@@ -517,6 +517,14 @@ export const App: React.FC = () => {
           />
           <Route
             path="/academic/lesson-plan-approvals"
+            element={
+              <ProtectedRoute allowedRoles={['GIAO_VU', 'SYSTEM_ADMIN']}>
+                <AcademicPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/academic/evaluations"
             element={
               <ProtectedRoute allowedRoles={['GIAO_VU', 'SYSTEM_ADMIN']}>
                 <AcademicPage />

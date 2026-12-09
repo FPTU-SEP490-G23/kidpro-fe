@@ -206,6 +206,22 @@ export const NAVIGATION_GROUPS: NavGroup[] = [
         useCases: [],
       },
       {
+        id: 'gv-lesson-plan-approvals',
+        title: 'Thẩm Định Giáo Án Tuần',
+        path: '/academic/lesson-plan-approvals',
+        icon: 'CheckCircle2',
+        roles: ['GIAO_VU'],
+        useCases: [],
+      },
+      {
+        id: 'gv-evaluations',
+        title: 'Kỳ Đánh Giá 5 Lĩnh Vực (Mở Khóa)',
+        path: '/academic/evaluations',
+        icon: 'Award',
+        roles: ['GIAO_VU'],
+        useCases: [],
+      },
+      {
         id: 'gv-promotion',
         title: 'Kết Chuyển Đầu Năm',
         path: '/academic/classes?subtab=promotion',

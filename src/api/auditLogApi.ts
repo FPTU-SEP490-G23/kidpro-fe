@@ -75,9 +75,18 @@ export const auditLogApi = {
     }
   },
 
-  // Tái xác thực mật khẩu người dùng
+  // Tái xác thực mật khẩu người dùng qua backend (sai mật khẩu → 400 MSG-055)
+  // Trả về false khi mật khẩu sai; lỗi mạng / máy chủ thì throw để UI báo lỗi kết nối.
   async reauthenticate(password: string): Promise<boolean> {
-    return password.length >= 6;
+    try {
+      await axiosClient.post('/auth/reauthenticate', { password, purpose: 'EXPORT_AUDIT_LOG' });
+      return true;
+    } catch (err: any) {
+      const status = err?.response?.status ?? err?.status;
+      const code = err?.response?.data?.code ?? err?.code;
+      if (status === 400 || code === 'MSG-055') return false;
+      throw err;
+    }
   },
 };
 

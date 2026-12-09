@@ -6,6 +6,7 @@ import { PROFILE_MESSAGES } from '../../../types/userProfile.types';
 import {
   changePasswordSchema,
   ChangePasswordFormValues,
+  MSG_007_PASSWORD_POLICY,
 } from '../../../utils/validationSchemas';
 import PasswordStrengthMeter from './PasswordStrengthMeter';
 import { KeyRound, Eye, EyeOff, ShieldCheck, Loader2 } from 'lucide-react';
@@ -24,6 +25,8 @@ export const SecurityPasswordTab: React.FC = () => {
     handleSubmit,
     watch,
     reset,
+    setError,
+    clearErrors,
     formState: { errors },
   } = useForm<ChangePasswordFormValues>({
     defaultValues: {
@@ -36,10 +39,15 @@ export const SecurityPasswordTab: React.FC = () => {
   const newPasswordValue = watch('newPassword') || '';
 
   const onSubmit = async (values: ChangePasswordFormValues) => {
+    clearErrors();
     const result = changePasswordSchema.safeParse(values);
     if (!result.success) {
-      const firstError = (result.error as any).issues?.[0]?.message || (result.error as any).errors?.[0]?.message || 'Vui lòng kiểm tra lại thông tin mật khẩu';
-      toast.error(firstError);
+      // Hiện lỗi chi tiết dưới từng ô + toast chuẩn MSG-007
+      result.error.issues.forEach((issue) => {
+        const field = issue.path[0] as keyof ChangePasswordFormValues;
+        if (field) setError(field, { type: 'manual', message: issue.message });
+      });
+      toast.error(MSG_007_PASSWORD_POLICY);
       return;
     }
 
@@ -54,8 +62,9 @@ export const SecurityPasswordTab: React.FC = () => {
       toast.success(res?.message || 'Đổi mật khẩu tài khoản thành công!');
       reset();
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Đổi mật khẩu thất bại. Vui lòng kiểm tra lại mật khẩu hiện tại.';
-      toast.error(msg);
+      const msg: string = err?.response?.data?.message || err?.message || 'Đổi mật khẩu thất bại. Vui lòng kiểm tra lại mật khẩu hiện tại.';
+      const isPolicyError = /chính sách|tối thiểu|không trùng khớp|MSG-007/i.test(msg);
+      toast.error(isPolicyError ? MSG_007_PASSWORD_POLICY : msg);
     } finally {
       setIsSubmitting(false);
     }

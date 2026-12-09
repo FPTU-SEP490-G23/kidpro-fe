@@ -17,6 +17,8 @@ export interface GuardianInfo {
   relationship: string;
   phoneNumber?: string;
   email?: string;
+  /** Số CCCD/CMND (12 chữ số) */
+  identityCardNumber?: string;
   isPrimary?: boolean;
   isAllowedPickup?: boolean;
   note?: string;
@@ -39,6 +41,8 @@ export interface StudentItem {
   primaryGuardianPhone?: string;
   admissionDate?: string;
   avatarFileId?: string;
+  /** Tác nhân dị ứng thực phẩm đã khai báo */
+  allergies?: string[];
   createdAt?: string;
 }
 
@@ -63,6 +67,8 @@ export interface CreateStudentPayload {
   notes?: string;
   avatarFileId?: string;
   existingParentId?: string;
+  /** Tác nhân dị ứng thực phẩm (VD: Đậu phộng) */
+  allergies?: string[];
   guardians: GuardianInfo[];
 }
 

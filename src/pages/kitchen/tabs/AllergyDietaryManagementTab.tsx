@@ -85,6 +85,7 @@ export const AllergyDietaryManagementTab: React.FC = () => {
     queryKey: ['students-by-allergy', preparationDate],
     queryFn: async () => {
       try {
+        // Lấy đủ học sinh dị ứng (kèm điểm danh + món trùng dị nguyên) rồi tách 2 nhóm ở dưới
         const res: any = await kitchenApi.getStudentsByAllergy(preparationDate);
         const data = res?.data ?? res;
         return Array.isArray(data) ? data : [];
@@ -97,9 +98,28 @@ export const AllergyDietaryManagementTab: React.FC = () => {
     refetchOnWindowFocus: true
   });
 
+  // Bé dị ứng có đi học nhưng thực đơn hôm nay không có món chứa dị nguyên → ăn suất cơm/cháo thường
+  const safeTodayStudents = useMemo(() => {
+    if (!Array.isArray(allergyRecords)) return [];
+    return allergyRecords.filter(
+      (record: any) =>
+        (record.attendanceStatus === 'PRESENT' || record.attendanceStatus === 'LATE') &&
+        !(Array.isArray(record.todayConflictedDishes) && record.todayConflictedDishes.length > 0) &&
+        record.selectedMenuItemId == null
+    );
+  }, [allergyRecords]);
+
   useEffect(() => {
     if (!allergyRecords || !Array.isArray(allergyRecords)) return;
-    setItems(allergyRecords.map((record) => {
+    // Chỉ hiển thị học sinh đi học trong ngày (có mặt / đi muộn) VÀ có món hôm nay chứa dị nguyên của bé.
+    // Bé dị ứng nhưng thực đơn hôm nay an toàn → ăn suất tiêu chuẩn, không hiện ở đây.
+    const presentRecords = allergyRecords.filter(
+      (record: any) =>
+        (record.attendanceStatus === 'PRESENT' || record.attendanceStatus === 'LATE') &&
+        ((Array.isArray(record.todayConflictedDishes) && record.todayConflictedDishes.length > 0) ||
+          record.selectedMenuItemId != null)
+    );
+    setItems(presentRecords.map((record) => {
       const tags: string[] = record.allergyTags ?? [];
       const room = record.roomNumber || (record.className ? `Phòng ${record.className}` : 'Phòng 101');
 
@@ -566,14 +586,41 @@ export const AllergyDietaryManagementTab: React.FC = () => {
             </div>
           </div>
 
+          {/* BÉ DỊ ỨNG ĐI HỌC NHƯNG MÓN HÔM NAY AN TOÀN → ĂN SUẤT THƯỜNG */}
+          {safeTodayStudents.length > 0 && (
+            <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-xs">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <h4 className="font-bold text-emerald-800">
+                  Đã đối chiếu thực đơn hôm nay: {safeTodayStudents.length} bé dị ứng ăn suất thường
+                </h4>
+              </div>
+              <p className="text-xs text-emerald-700 mt-1">
+                Các bé có đi học nhưng không món nào hôm nay chứa dị nguyên của bé — được tính vào suất cơm/cháo tiêu chuẩn.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {safeTodayStudents.map((record: any) => (
+                  <span
+                    key={record.studentId ?? record.id}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs text-slate-700"
+                  >
+                    <span className="font-bold">{record.studentName}</span>
+                    <span className="text-slate-400">• {record.className ?? 'Chưa xếp lớp'}</span>
+                    <span className="text-slate-500">• dị ứng: {(record.allergyTags ?? []).join(', ') || '—'}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* DANH SÁCH CHI TIẾT TỪNG TRẺ CẦN KHAY ĂN CÁCH LY (DIETARY PREPARATION TRACKER) */}
           <div className="space-y-4">
             {filteredItems.length === 0 ? (
               <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-xs">
                 <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500 mb-2" />
-                <h4 className="font-bold text-slate-800">Không tìm thấy yêu cầu chế độ ăn riêng</h4>
+                <h4 className="font-bold text-slate-800">Hôm nay không có bé nào cần suất ăn dị ứng riêng</h4>
                 <p className="text-xs text-slate-400 mt-1">
-                  Tất cả các học sinh đều dùng suất ăn tiêu chuẩn hoặc không có dữ liệu trùng khớp với bộ lọc.
+                  Thực đơn hôm nay không có món chứa dị nguyên của học sinh đang đi học — tất cả dùng suất ăn tiêu chuẩn.
                 </p>
               </div>
             ) : (

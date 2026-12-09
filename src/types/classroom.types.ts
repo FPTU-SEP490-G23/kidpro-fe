@@ -163,8 +163,9 @@ export interface UpdateAllergyPayload {
 
 export type LessonPlanStatus =
   | 'DRAFT' // Bản nháp chưa gửi
-  | 'PENDING_APPROVAL' // Chờ Giáo vụ Phê duyệt
-  | 'APPROVED' // Đã Phê duyệt Ban hành
+  | 'PENDING_APPROVAL' // Chờ Giáo vụ thẩm định
+  | 'ACADEMIC_APPROVED' // Giáo vụ đã thẩm định – chờ BGH phê duyệt
+  | 'APPROVED' // BGH đã phê duyệt ban hành
   | 'REVISION_REQUESTED'; // Yêu cầu Chỉnh sửa
 
 export interface DevelopmentObjectives {
@@ -210,6 +211,10 @@ export interface WeeklyLessonPlan {
   reviewerName?: string;
   reviewerFeedback?: string;
   updatedAt?: string;
+  materials?: string;
+  academicReviewNotes?: string;
+  principalReviewNotes?: string;
+  reviewerRole?: 'GIAO_VU' | 'BGH';
 }
 
 export interface CreateLessonPlanPayload {

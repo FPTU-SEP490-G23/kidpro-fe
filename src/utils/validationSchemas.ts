@@ -13,8 +13,14 @@ export const isValidVietnamPhone = (phone: string): boolean => {
   return VIETNAM_PHONE_REGEX.test(cleaned);
 };
 
-// Regex mật khẩu: Tối thiểu 8 ký tự, ít nhất 1 chữ hoa, 1 chữ thường, 1 số, 1 ký tự đặc biệt
-export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*])[A-Za-z\d!@#$%^&*]{8,}$/;
+// Regex mật khẩu: Tối thiểu 8 ký tự, ít nhất 1 chữ hoa, 1 chữ thường, 1 số, 1 ký tự đặc biệt, không chứa khoảng trắng
+// (phải đồng bộ với PasswordPolicy.REGEX ở backend)
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s])\S{8,}$/;
+export const PASSWORD_POLICY_MESSAGE =
+  'Mật khẩu mới phải có tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt';
+export const MSG_007_PASSWORD_POLICY =
+  'MSG-007: Mật khẩu mới không đáp ứng chính sách bảo mật hoặc xác nhận mật khẩu không khớp.';
 
 // Regex mã trường school_code: Cho phép chữ in hoa, thường, số, dấu gạch nối và gạch dưới (VD: SM-03, MNMM-2012, KIDPRO_HN)
 export const SCHOOL_CODE_REGEX = /^[A-Za-z0-9_-]+$/;
@@ -39,7 +45,8 @@ export const changePasswordSchema = z
     currentPassword: z.string().min(1, 'Mật khẩu hiện tại không được để trống'),
     newPassword: z
       .string()
-      .min(6, 'Mật khẩu mới phải có tối thiểu 6 ký tự'),
+      .min(PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE)
+      .regex(PASSWORD_REGEX, PASSWORD_POLICY_MESSAGE),
     confirmPassword: z.string().min(1, 'Vui lòng xác nhận mật khẩu mới'),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {

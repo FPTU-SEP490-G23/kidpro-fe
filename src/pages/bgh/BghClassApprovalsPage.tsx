@@ -234,7 +234,11 @@ export const BghClassApprovalsPage: React.FC = () => {
             </button>
           </div>
         </div>
-      ) : (statusFilter === 'APPROVED' || statusFilter === 'REJECTED') && classes.length > 0 ? (
+      ) : statusFilter === 'REJECTED' && classes.length > 0 ? (
+        <div className="p-4 rounded-3xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+          Các lớp bị từ chối đã được trả về Cán bộ Giáo vụ. Giáo vụ cần điều chỉnh và trình duyệt lại; Ban Giám Hiệu không thể phê duyệt lại hoặc khôi phục lớp đã từ chối.
+        </div>
+      ) : statusFilter === 'APPROVED' && classes.length > 0 ? (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-5 rounded-3xl bg-slate-50 border border-slate-200 shadow-2xs animate-in fade-in">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">

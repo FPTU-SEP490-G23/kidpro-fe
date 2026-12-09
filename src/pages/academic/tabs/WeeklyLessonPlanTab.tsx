@@ -28,6 +28,16 @@ import {
   CreateLessonPlanPayload,
 } from '../../../types/classroom.types';
 import { useDeadlineTimer } from '../../../hooks/useDeadlineTimer';
+import axiosClient from '../../../api/axiosClient';
+import {
+  LessonPlanApiDto,
+  isoWeekMonday,
+  isoWeekOf,
+  mapLessonPlanDto,
+  nextIsoWeek,
+  unwrapList,
+  weekLabel,
+} from '../../../utils/lessonPlanMapper';
 
 // System Message Codes
 const MSG_301 = 'Nộp kế hoạch giáo án tuần thành công. Đang chờ Cán bộ Giáo vụ phê duyệt.';
@@ -89,151 +99,29 @@ const lessonPlanSchema = z.object({
 
 type LessonPlanFormData = z.infer<typeof lessonPlanSchema>;
 
-// Mock Sample Plan
-const DEFAULT_OBJECTIVES: DevelopmentObjectives = {
-  physical: 'Rèn luyện kỹ năng bật xa 35-40cm, phối hợp tay mắt trong trò chơi chuyền bóng qua đầu.',
-  cognitive: 'Nhận biết, gọi tên và phân biệt đặc điểm sinh sống của động vật nuôi trong gia đình và động vật hoang dã.',
-  language: 'Đọc diễn cảm bài thơ "Đàn gà con", trả lời câu hỏi mạch lạc và kể lại câu chuyện "Cáo, Thỏ và Gà trống".',
-  socialEmotional: 'Biết yêu thương, chăm sóc vật nuôi; chia sẻ đồ chơi cùng bạn bè trong giờ hoạt động góc.',
-  aesthetic: 'Tạo hình xé dán con thỏ trắng, hát và vận động nhịp nhàng theo giai điệu bài hát "Gà trống thổi kèn".',
+const EMPTY_OBJECTIVES: DevelopmentObjectives = {
+  physical: '',
+  cognitive: '',
+  language: '',
+  socialEmotional: '',
+  aesthetic: '',
 };
 
-const DEFAULT_DAY_ACTIVITIES: DayActivities = {
-  morningWarmup: 'Đón trẻ, trò chuyện chủ đề con vật nuôi, tập bài thể dục sáng với bóng.',
-  focusedLearning: 'Khám phá khoa học: Tìm hiểu cấu tạo và tập tính của chú mèo con.',
-  cornerPlay: 'Góc phân vai: Bác sĩ thú y; Góc xây dựng: Xây trang trại chăn nuôi.',
-  outdoorActivity: 'Quan sát vườn chim cảnh trong sân trường; Trò chơi vận động: Mèo đuổi chuột.',
-  afternoonRoutine: 'Ôn thơ "Mèo con đi học", vệ sinh cá nhân, nêu gương bé ngoan cuối ngày.',
+const EMPTY_DAY: DayActivities = {
+  morningWarmup: '',
+  focusedLearning: '',
+  cornerPlay: '',
+  outdoorActivity: '',
+  afternoonRoutine: '',
 };
-
-// Dữ liệu mẫu chuẩn hóa 5 lĩnh vực mầm non cho các lớp và tuần học
-const INITIAL_MOCK_PLANS: WeeklyLessonPlan[] = [
-  {
-    id: 'wlp-001',
-    weekNumber: 9,
-    weekRange: '19/10/2026 - 23/10/2026',
-    academicYear: '2026-2027',
-    classId: 'cls-01',
-    className: 'Mầm 1 (3-4 Tuổi)',
-    ageGroup: 'Mầm (3-4 Tuổi)',
-    themeTopic: 'Động vật sống dưới nước - Thế giới đại dương kỳ thú',
-    teacherId: 'tch-01',
-    teacherName: 'Cô Nguyễn Thu Trang',
-    status: 'APPROVED',
-    objectives: {
-      physical: 'Rèn luyện kỹ năng bật xa 35-40cm, phối hợp tay mắt trong trò chơi chuyền bóng qua đầu.',
-      cognitive: 'Nhận biết, gọi tên và phân biệt đặc điểm sinh sống của cá, tôm, cua và rùa biển.',
-      language: 'Đọc diễn cảm bài thơ "Rong và cá", trả lời câu hỏi mạch lạc và kể lại câu chuyện "Cá Cầu Vồng".',
-      socialEmotional: 'Biết yêu quý và bảo vệ môi trường biển, không vứt rác bừa bãi khi đi tắm biển cùng gia đình.',
-      aesthetic: 'Tạo hình xé dán đàn cá bơi lội, hát và vận động nhịp nhàng theo giai điệu "Cá vàng bơi".',
-    },
-    scheduleMatrix: {
-      monday: {
-        morningWarmup: 'Đón trẻ, trò chuyện về sinh vật biển, tập bài thể dục sáng với dải lụa xanh.',
-        focusedLearning: 'Khám phá khoa học: Khám phá bí mật về các loài cá và sinh vật dưới đáy đại dương.',
-        cornerPlay: 'Góc phân vai: Bể cá đại dương; Góc xây dựng: Xây công viên thủy cung.',
-        outdoorActivity: 'Quan sát bể cá cảnh tại sảnh mầm non; Trò chơi vận động: Cá bơi tôm nhảy.',
-        afternoonRoutine: 'Ôn thơ "Rong và cá", rửa tay xà phòng, nêu gương bé ngoan cuối ngày.',
-      },
-      tuesday: {
-        morningWarmup: 'Đón trẻ, kiểm tra thân nhiệt, thể dục sáng kết hợp nhạc nhịp điệu vui nhộn.',
-        focusedLearning: 'Làm quen với toán: Đếm số lượng cá trong phạm vi 5, so sánh nhiều hơn - ít hơn.',
-        cornerPlay: 'Góc tạo hình: Nặn hình con tôm, con cua; Góc sách truyện: Xem tranh ảnh thế giới biển.',
-        outdoorActivity: 'Tắm nắng sớm trên sân cỏ; Trò chơi dân gian: Rồng rắn lên mây.',
-        afternoonRoutine: 'Làm quen chữ cái O - Ô - Ơ qua thẻ flashcard tương tác.',
-      },
-      wednesday: {
-        morningWarmup: 'Thể dục sáng theo bài hát "Cá vàng bơi", tập thở sâu hít thở không khí trong lành.',
-        focusedLearning: 'Văn học: Kể chuyện sáng tạo theo tranh "Hành trình dũng cảm của chú rùa con".',
-        cornerPlay: 'Góc âm nhạc: Gõ nhạc cụ maracas theo tiết tấu; Góc toán: Phân loại vỏ sò theo màu.',
-        outdoorActivity: 'Dạo chơi vườn cây trường; Thí nghiệm vật nổi vật chìm trong thau nước.',
-        afternoonRoutine: 'Nghe kể chuyện radio mầm non, rèn luyện kỹ năng tự gấp chăn gối sau giờ ngủ trưa.',
-      },
-      thursday: {
-        morningWarmup: 'Đón trẻ với nụ cười thân thiện, khởi động khớp cổ tay cổ chân cùng âm nhạc.',
-        focusedLearning: 'Giáo dục thể chất: Bò chui qua cổng hẹp mang thức ăn cho cá đại dương.',
-        cornerPlay: 'Góc thiên nhiên: Tưới nước chậu cảnh; Góc phân vai: Siêu thị hải sản sạch.',
-        outdoorActivity: 'Chơi với cát nước: Đúc khuôn hình sao biển và lâu đài cát.',
-        afternoonRoutine: 'Luyện phát âm rõ ràng bài đồng dao "Gánh gánh gồng gồng".',
-      },
-      friday: {
-        morningWarmup: 'Tập thể dục đồng diễn toàn trường, duyệt đội ngũ trước sân cờ.',
-        focusedLearning: 'Hoạt động tạo hình: Xé dán giấy màu tạo bức tranh đàn cá đại dương nhiều màu sắc.',
-        cornerPlay: 'Góc học tập: Nối các chấm tạo hình chú cá voi; Góc biểu diễn: Hát múa văn nghệ cuối tuần.',
-        outdoorActivity: 'Vui chơi tự do với đồ chơi liên hoàn ngoài trời dưới sự giám sát an toàn.',
-        afternoonRoutine: 'Tổng kết tuần học, phát phiếu bé ngoan, dặn dò phụ huynh chuẩn bị tuần mới.',
-      },
-    },
-    attachmentUrls: ['https://example.com/giao-an-tuan-9-mam-1.pdf'],
-    submittedAt: '16/10/2026 15:30',
-    isSubmittedLate: false,
-    reviewedAt: '16/10/2026 16:45',
-    reviewerName: 'Cô Hoàng Minh Nguyệt (Giáo Vụ)',
-    reviewerFeedback: 'Kế hoạch chi tiết, mục tiêu 5 lĩnh vực bám sát chuẩn Thông tư Bộ GD&ĐT. Đã phê duyệt ban hành cho lớp Mầm 1.',
-  },
-  {
-    id: 'wlp-002',
-    weekNumber: 9,
-    weekRange: '19/10/2026 - 23/10/2026',
-    academicYear: '2026-2027',
-    classId: 'cls-02',
-    className: 'Chồi 1 (4-5 Tuổi)',
-    ageGroup: 'Chồi (4-5 Tuổi)',
-    themeTopic: 'Thế giới côn trùng có ích - Ong mật chăm chỉ',
-    teacherId: 'tch-02',
-    teacherName: 'Cô Lê Bích Ngọc',
-    status: 'PENDING_APPROVAL',
-    objectives: {
-      physical: 'Phát triển sức bền và thăng bằng qua bài tập đi trên ghế thể dục đầu đội túi cát.',
-      cognitive: 'Tìm hiểu quy trình làm mật của đàn ong, phân biệt ong mật và ong vò vẽ để giữ an toàn.',
-      language: 'Kể lại trôi chảy truyện "Chị Ong Nâu và em bé", mở rộng vốn từ miêu tả hành vi cần cù.',
-      socialEmotional: 'Giáo dục tính siêng năng, biết tự giác cất dọn đồ chơi sau khi học xong như đàn ong chăm chỉ.',
-      aesthetic: 'Hát đúng giai điệu và thể hiện điệu bộ dễ thương bài hát "Chị ong nâu nâu".',
-    },
-    scheduleMatrix: {
-      monday: DEFAULT_DAY_ACTIVITIES,
-      tuesday: DEFAULT_DAY_ACTIVITIES,
-      wednesday: DEFAULT_DAY_ACTIVITIES,
-      thursday: DEFAULT_DAY_ACTIVITIES,
-      friday: DEFAULT_DAY_ACTIVITIES,
-    },
-    submittedAt: '16/10/2026 16:15',
-    isSubmittedLate: false,
-  },
-  {
-    id: 'wlp-003',
-    weekNumber: 9,
-    weekRange: '19/10/2026 - 23/10/2026',
-    academicYear: '2026-2027',
-    classId: 'cls-03',
-    className: 'Lá 1 (5-6 Tuổi)',
-    ageGroup: 'Lá (5-6 Tuổi)',
-    themeTopic: 'Phương tiện giao thông và Biển báo an toàn đường bộ',
-    teacherId: 'tch-03',
-    teacherName: 'Cô Vũ Hải Yến',
-    status: 'REVISION_REQUESTED',
-    objectives: DEFAULT_OBJECTIVES,
-    scheduleMatrix: {
-      monday: DEFAULT_DAY_ACTIVITIES,
-      tuesday: DEFAULT_DAY_ACTIVITIES,
-      wednesday: DEFAULT_DAY_ACTIVITIES,
-      thursday: DEFAULT_DAY_ACTIVITIES,
-      friday: DEFAULT_DAY_ACTIVITIES,
-    },
-    submittedAt: '16/10/2026 17:40',
-    isSubmittedLate: true,
-    reviewedAt: '17/10/2026 09:00',
-    reviewerName: 'ThS. Nguyễn Thu Trang (BGH)',
-    reviewerFeedback: 'Kế hoạch nộp sau 17:00 Thứ Sáu (bị gắn cờ nộp trễ). Cần bổ sung hoạt động thực hành đội mũ bảo hiểm đúng quy cách cho trẻ vào sáng Thứ Tư trước khi ban hành.',
-  },
-];
 
 export const WeeklyLessonPlanTab: React.FC = () => {
   const queryClient = useQueryClient();
   const deadlineTimer = useDeadlineTimer();
 
-  const [selectedWeek, setSelectedWeek] = useState<number>(9);
-  const [selectedClassId, setSelectedClassId] = useState<string>('cls-01');
+  // Giáo án soạn cho tuần kế tiếp (nộp trước 17:00 Thứ Sáu tuần này)
+  const [selectedWeek, setSelectedWeek] = useState<number>(() => nextIsoWeek());
+  const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [activeDayTab, setActiveDayTab] = useState<'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday'>('monday');
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [selectedPlanForReview, setSelectedPlanForReview] = useState<WeeklyLessonPlan | null>(null);
@@ -241,44 +129,45 @@ export const WeeklyLessonPlanTab: React.FC = () => {
   const [autoSavedTime, setAutoSavedTime] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
 
-  // Fetch Lesson Plans với fallback an toàn
-  const { data: lessonPlans = INITIAL_MOCK_PLANS, refetch } = useQuery<WeeklyLessonPlan[]>({
-    queryKey: ['academic-lesson-plans', selectedWeek, selectedClassId],
+  // Lớp được phân công (đã duyệt) của giáo viên đang đăng nhập
+  const { data: myClasses = [] } = useQuery<{ classId: string; className: string; gradeLevel?: string }[]>({
+    queryKey: ['teacher-my-classes-lesson-plan'],
     queryFn: async () => {
-      // 1. Kiểm tra cache localStorage
-      try {
-        const localSaved = localStorage.getItem('kidpro_weekly_lesson_plans');
-        if (localSaved) {
-          const parsed = JSON.parse(localSaved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed;
-          }
-        }
-      } catch (_) {}
-
-      // 2. Thử gọi backend API
-      try {
-        const res = await academicApi.getWeeklyLessonPlans({
-          weekNumber: selectedWeek,
-          classId: selectedClassId,
-        });
-        const raw = Array.isArray(res) ? res : ((res as any)?.data || []);
-        if (raw && raw.length > 0) {
-          return raw;
-        }
-      } catch (_) {}
-
-      // 3. Fallback mock plans
-      localStorage.setItem('kidpro_weekly_lesson_plans', JSON.stringify(INITIAL_MOCK_PLANS));
-      return INITIAL_MOCK_PLANS;
+      const res: any = await axiosClient.get('/teachers/my-classes');
+      return unwrapList<{ classId: string; className: string; gradeLevel?: string }>(res);
     },
   });
 
-  // Tìm giáo án của tuần và lớp hiện tại (hoặc giáo án đầu tiên)
-  const currentPlan: WeeklyLessonPlan | undefined =
-    lessonPlans.find((p: WeeklyLessonPlan) => p.weekNumber === selectedWeek && p.classId === selectedClassId) ||
-    lessonPlans.find((p: WeeklyLessonPlan) => p.weekNumber === selectedWeek) ||
-    lessonPlans[0];
+  useEffect(() => {
+    if (myClasses.length > 0 && !myClasses.some((c) => c.classId === selectedClassId)) {
+      setSelectedClassId(myClasses[0].classId);
+    }
+  }, [myClasses, selectedClassId]);
+
+  const selectedClassName = myClasses.find((c) => c.classId === selectedClassId)?.className || '';
+
+  // Giáo án đã nộp của lớp (dữ liệu thật từ backend)
+  const { data: lessonPlans = [], refetch } = useQuery<WeeklyLessonPlan[]>({
+    queryKey: ['academic-lesson-plans', selectedClassId],
+    enabled: Boolean(selectedClassId),
+    queryFn: async () => {
+      const res: any = await axiosClient.get(`/academic/lesson-plans/class/${selectedClassId}`);
+      return unwrapList<LessonPlanApiDto>(res).map(mapLessonPlanDto);
+    },
+  });
+
+  // Giáo án của tuần đang chọn
+  const currentPlan: WeeklyLessonPlan | undefined = lessonPlans.find(
+    (p: WeeklyLessonPlan) => p.weekNumber === selectedWeek
+  );
+  const isPlanLocked =
+    !!currentPlan && ['PENDING_APPROVAL', 'ACADEMIC_APPROVED', 'APPROVED'].includes(currentPlan.status);
+
+  const weekMonday = isoWeekMonday(selectedWeek);
+  const weekRangeText = (() => {
+    const fri = new Date(weekMonday.getFullYear(), weekMonday.getMonth(), weekMonday.getDate() + 4);
+    return `${weekMonday.toLocaleDateString('vi-VN')} - ${fri.toLocaleDateString('vi-VN')}`;
+  })();
 
   // React Hook Form for Composer
   const {
@@ -290,175 +179,109 @@ export const WeeklyLessonPlanTab: React.FC = () => {
     resolver: zodResolver(lessonPlanSchema),
     defaultValues: {
       weekNumber: selectedWeek,
-      weekRange: '19/10/2026 - 23/10/2026',
+      weekRange: weekRangeText,
       classId: selectedClassId,
-      themeTopic: 'Động vật sống dưới nước - Thế giới đại dương kỳ thú',
-      objectives: DEFAULT_OBJECTIVES,
+      themeTopic: '',
+      objectives: EMPTY_OBJECTIVES,
       scheduleMatrix: {
-        monday: DEFAULT_DAY_ACTIVITIES,
-        tuesday: DEFAULT_DAY_ACTIVITIES,
-        wednesday: DEFAULT_DAY_ACTIVITIES,
-        thursday: DEFAULT_DAY_ACTIVITIES,
-        friday: DEFAULT_DAY_ACTIVITIES,
+        monday: EMPTY_DAY,
+        tuesday: EMPTY_DAY,
+        wednesday: EMPTY_DAY,
+        thursday: EMPTY_DAY,
+        friday: EMPTY_DAY,
       },
       attachmentUrls: [],
     },
   });
 
-  // Tự động lưu bản nháp vào LocalStorage mỗi 30s qua ref (tránh re-create timer liên tục)
+  // Tự động lưu bản nháp vào trình duyệt mỗi 30s (chỉ là bản nháp cục bộ, chưa gửi máy chủ)
   const watchedFormData = watch();
   const formDataRef = useRef(watchedFormData);
   formDataRef.current = watchedFormData;
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (formDataRef.current?.themeTopic) {
-        localStorage.setItem(`kidpro_lesson_plan_draft_${selectedWeek}`, JSON.stringify(formDataRef.current));
-        const now = new Date();
-        setAutoSavedTime(now.toLocaleTimeString('vi-VN'));
+      if (isComposerOpen && formDataRef.current?.themeTopic) {
+        localStorage.setItem(
+          `kidpro_lesson_plan_draft_${selectedClassId}_${selectedWeek}`,
+          JSON.stringify(formDataRef.current)
+        );
+        setAutoSavedTime(new Date().toLocaleTimeString('vi-VN'));
       }
     }, 30000);
-
     return () => clearInterval(timer);
-  }, [selectedWeek]);
+  }, [selectedWeek, selectedClassId, isComposerOpen]);
 
-  // Mutation Save / Submit Plan
+  const showToast = (type: 'success' | 'error' | 'warning', text: string, ms = 6000) => {
+    setToastMessage({ type, text });
+    setTimeout(() => setToastMessage(null), ms);
+  };
+
+  // Mutation Save / Submit Plan (gọi API thật, hiển thị đúng thông báo của máy chủ)
   const submitPlanMutation = useMutation({
     mutationFn: async ({ payload, isDraft }: { payload: LessonPlanFormData; isDraft: boolean }) => {
-      const data: CreateLessonPlanPayload = {
-        weekNumber: payload.weekNumber,
-        weekRange: payload.weekRange,
-        classId: payload.classId,
+      const data: CreateLessonPlanPayload & { title: string } = {
+        weekNumber: selectedWeek,
+        weekRange: weekRangeText,
+        classId: selectedClassId,
+        title: payload.themeTopic,
         themeTopic: payload.themeTopic,
         objectives: payload.objectives,
         scheduleMatrix: payload.scheduleMatrix,
         attachmentUrls: payload.attachmentUrls,
         isDraft,
       };
-
-      try {
-        await academicApi.saveLessonPlan(data);
-      } catch (_) {
-        // Fallback local update
-      }
-
-      // Cập nhật vào danh sách cục bộ
-      const savedPlansStr = localStorage.getItem('kidpro_weekly_lesson_plans');
-      let currentList: WeeklyLessonPlan[] = savedPlansStr ? JSON.parse(savedPlansStr) : [...INITIAL_MOCK_PLANS];
-
-      const existingIndex = currentList.findIndex(
-        (p) => p.weekNumber === payload.weekNumber && p.classId === payload.classId
-      );
-
-      const newPlan: WeeklyLessonPlan = {
-        id: existingIndex >= 0 ? currentList[existingIndex].id : `wlp-${Date.now()}`,
-        weekNumber: payload.weekNumber,
-        weekRange: payload.weekRange,
-        academicYear: '2026-2027',
-        classId: payload.classId,
-        className: payload.classId === 'cls-01' ? 'Mầm 1 (3-4 Tuổi)' : payload.classId === 'cls-02' ? 'Chồi 1 (4-5 Tuổi)' : 'Lá 1 (5-6 Tuổi)',
-        ageGroup: 'Mầm non',
-        themeTopic: payload.themeTopic,
-        teacherId: 'tch-current',
-        teacherName: 'Giáo viên phụ trách',
-        status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL',
-        objectives: payload.objectives,
-        scheduleMatrix: payload.scheduleMatrix,
-        attachmentUrls: payload.attachmentUrls,
-        submittedAt: isDraft ? undefined : new Date().toLocaleString('vi-VN'),
-        isSubmittedLate: !isDraft && deadlineTimer.isExpired,
-      };
-
-      if (existingIndex >= 0) {
-        currentList[existingIndex] = newPlan;
-      } else {
-        currentList.push(newPlan);
-      }
-
-      localStorage.setItem('kidpro_weekly_lesson_plans', JSON.stringify(currentList));
-      return newPlan;
+      const res: any = await academicApi.saveLessonPlan(data);
+      return res;
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (res: any, variables) => {
       queryClient.invalidateQueries({ queryKey: ['academic-lesson-plans'] });
       setIsComposerOpen(false);
-
-      if (variables.isDraft) {
-        setToastMessage({
-          type: 'success',
-          text: 'Đã lưu bản nháp giáo án tuần thành công vào hệ thống.',
-        });
-      } else {
-        if (deadlineTimer.isExpired) {
-          setToastMessage({
-            type: 'warning',
-            text: `${MSG_302}`,
-          });
-        } else {
-          setToastMessage({
-            type: 'success',
-            text: `${MSG_301}`,
-          });
-        }
-      }
-      setTimeout(() => setToastMessage(null), 6000);
+      localStorage.removeItem(`kidpro_lesson_plan_draft_${selectedClassId}_${selectedWeek}`);
+      const msg: string = res?.message || (variables.isDraft ? 'Đã lưu bản nháp giáo án tuần.' : MSG_301);
+      const isLate = Boolean(res?.data?.submittedLate) || msg.startsWith('MSG-302');
+      showToast(isLate ? 'warning' : 'success', isLate && !msg.includes('MSG-302') ? MSG_302 : msg);
     },
-    onError: () => {
-      setToastMessage({
-        type: 'error',
-        text: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng.',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+    onError: (err: any) => {
+      showToast('error', err?.response?.data?.message || 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng.', 7000);
     },
   });
 
-  // Mutation Review Plan (Academic Staff)
+  // Thẩm định cấp 1 (chỉ dành cho Cán bộ Giáo vụ – giữ tương thích, không hiển thị với giáo viên)
   const reviewMutation = useMutation({
-    mutationFn: async ({ id, status, notes }: { id: string; status: 'APPROVED' | 'REVISION_REQUESTED'; notes: string }) => {
-      try {
-        await academicApi.reviewLessonPlan(id, {
-          status,
-          reviewNotes: notes,
-        });
-      } catch (_) {
-        // Fallback local update
-      }
-
-      const savedPlansStr = localStorage.getItem('kidpro_weekly_lesson_plans');
-      let currentList: WeeklyLessonPlan[] = savedPlansStr ? JSON.parse(savedPlansStr) : [...INITIAL_MOCK_PLANS];
-      const target = currentList.find((p) => p.id === id);
-      if (target) {
-        target.status = status;
-        target.reviewedAt = new Date().toLocaleString('vi-VN');
-        target.reviewerName = 'ThS. Nguyễn Thu Trang (BGH / Giáo Vụ)';
-        target.reviewerFeedback = notes;
-        localStorage.setItem('kidpro_weekly_lesson_plans', JSON.stringify(currentList));
-      }
-      return target;
-    },
-    onSuccess: (_, vars) => {
+    mutationFn: async ({ id, status, notes }: { id: string; status: 'APPROVED' | 'REVISION_REQUESTED'; notes: string }) =>
+      academicApi.academicReviewLessonPlan(id, { action: status, reviewNotes: notes }),
+    onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ['academic-lesson-plans'] });
       setSelectedPlanForReview(null);
-      setToastMessage({
-        type: 'success',
-        text: vars.status === 'APPROVED' ? 'Đã phê duyệt ban hành giáo án thành công!' : 'Đã gửi yêu cầu chỉnh sửa kèm nhận xét chuyên môn.',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+      showToast('success', res?.message || 'Đã thẩm định giáo án.', 5000);
     },
+    onError: (err: any) => showToast('error', err?.response?.data?.message || 'Không thể thẩm định giáo án.'),
   });
 
   // Handle Form Submit
   const handleFinalSubmit = (isDraft: boolean) => {
     const values = watch();
+    if (!selectedClassId) {
+      showToast('error', 'Bạn chưa được phân công lớp nào (đã duyệt) để soạn giáo án.');
+      return;
+    }
+    if (!values.themeTopic || values.themeTopic.trim().length < 3) {
+      showToast('error', 'Vui lòng nhập tiêu đề / chủ đề kế hoạch giáo dục tuần (tối thiểu 3 ký tự).');
+      return;
+    }
 
-    // Check 5 objectives if official submission
     if (!isDraft) {
       const obj = values.objectives;
-      if (!obj.physical || !obj.cognitive || !obj.language || !obj.socialEmotional || !obj.aesthetic) {
-        setToastMessage({
-          type: 'error',
-          text: `${MSG_303}`,
-        });
-        setTimeout(() => setToastMessage(null), 5000);
+      if (!obj.physical?.trim() || !obj.cognitive?.trim() || !obj.language?.trim() || !obj.socialEmotional?.trim() || !obj.aesthetic?.trim()) {
+        showToast('error', `${MSG_303}`, 5000);
+        return;
+      }
+      const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] as const;
+      const missingDay = days.find((d) => !values.scheduleMatrix[d]?.focusedLearning?.trim());
+      if (missingDay) {
+        showToast('error', `Chưa điền "Hoạt động học có chủ đích" cho ${dayLabels[missingDay]}. Giáo án phải đủ 5 ngày (Thứ 2 → Thứ 6).`, 5000);
+        setActiveDayTab(missingDay);
         return;
       }
     }
@@ -466,16 +289,56 @@ export const WeeklyLessonPlanTab: React.FC = () => {
     submitPlanMutation.mutate({ payload: values, isDraft });
   };
 
-  const dayLabels = {
-    monday: 'Thứ Hai (19/10)',
-    tuesday: 'Thứ Ba (20/10)',
-    wednesday: 'Thứ Tư (21/10)',
-    thursday: 'Thứ Năm (22/10)',
-    friday: 'Thứ Sáu (23/10)',
+  const openComposer = () => {
+    if (isPlanLocked) {
+      showToast('warning', `Giáo án tuần ${selectedWeek} đang ở trạng thái "${currentPlan?.status === 'APPROVED' ? 'BGH đã duyệt' : 'đang thẩm định'}", không thể chỉnh sửa.`);
+      return;
+    }
+    const localDraft = localStorage.getItem(`kidpro_lesson_plan_draft_${selectedClassId}_${selectedWeek}`);
+    if (currentPlan) {
+      reset({
+        weekNumber: selectedWeek,
+        weekRange: weekRangeText,
+        classId: selectedClassId,
+        themeTopic: currentPlan.themeTopic,
+        objectives: { ...EMPTY_OBJECTIVES, ...currentPlan.objectives },
+        scheduleMatrix: currentPlan.scheduleMatrix,
+        attachmentUrls: currentPlan.attachmentUrls || [],
+      });
+    } else if (localDraft) {
+      try {
+        reset({ ...JSON.parse(localDraft), weekNumber: selectedWeek, weekRange: weekRangeText, classId: selectedClassId });
+      } catch {
+        /* bỏ qua bản nháp hỏng */
+      }
+    } else {
+      reset({
+        weekNumber: selectedWeek,
+        weekRange: weekRangeText,
+        classId: selectedClassId,
+        themeTopic: '',
+        objectives: EMPTY_OBJECTIVES,
+        scheduleMatrix: { monday: EMPTY_DAY, tuesday: EMPTY_DAY, wednesday: EMPTY_DAY, thursday: EMPTY_DAY, friday: EMPTY_DAY },
+        attachmentUrls: [],
+      });
+    }
+    setIsComposerOpen(true);
   };
 
-  const currentObjectives = currentPlan?.objectives || DEFAULT_OBJECTIVES;
-  const currentDaySchedule = currentPlan?.scheduleMatrix?.[activeDayTab] || DEFAULT_DAY_ACTIVITIES;
+  const dayDate = (offset: number) => {
+    const d = new Date(weekMonday.getFullYear(), weekMonday.getMonth(), weekMonday.getDate() + offset);
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  };
+  const dayLabels = {
+    monday: `Thứ Hai (${dayDate(0)})`,
+    tuesday: `Thứ Ba (${dayDate(1)})`,
+    wednesday: `Thứ Tư (${dayDate(2)})`,
+    thursday: `Thứ Năm (${dayDate(3)})`,
+    friday: `Thứ Sáu (${dayDate(4)})`,
+  };
+
+  const currentObjectives = currentPlan?.objectives || EMPTY_OBJECTIVES;
+  const currentDaySchedule = currentPlan?.scheduleMatrix?.[activeDayTab] || EMPTY_DAY;
 
   return (
     <div className="space-y-6">
@@ -549,10 +412,15 @@ export const WeeklyLessonPlanTab: React.FC = () => {
               onChange={(e) => setSelectedWeek(Number(e.target.value))}
               className="px-3.5 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:border-[#275A4E]"
             >
-              <option value={7}>Tuần 07: 05/10/2026 - 09/10/2026</option>
-              <option value={8}>Tuần 08: 12/10/2026 - 16/10/2026</option>
-              <option value={9}>Tuần 09: 19/10/2026 - 23/10/2026 (Hiện tại)</option>
-              <option value={10}>Tuần 10: 26/10/2026 - 30/10/2026</option>
+              {Array.from({ length: 12 }, (_, i) => {
+                const base = isoWeekOf(new Date());
+                const w = ((base - 4 + i - 1 + 52) % 52) + 1;
+                return (
+                  <option key={w} value={w}>
+                    {weekLabel(w)}{w === nextIsoWeek() ? ' – tuần kế tiếp' : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -563,10 +431,12 @@ export const WeeklyLessonPlanTab: React.FC = () => {
               onChange={(e) => setSelectedClassId(e.target.value)}
               className="px-3.5 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:border-[#275A4E]"
             >
-              <option value="cls-01">Mầm 1 (3-4 Tuổi)</option>
-              <option value="cls-02">Chồi 1 (4-5 Tuổi)</option>
-              <option value="cls-03">Lá 1 (5-6 Tuổi)</option>
-              <option value="cls-04">Nhà trẻ 1 (18-24 Tháng)</option>
+              {myClasses.length === 0 && <option value="">Chưa được phân công lớp</option>}
+              {myClasses.map((c) => (
+                <option key={c.classId} value={c.classId}>
+                  {c.className}{c.gradeLevel ? ` (${c.gradeLevel})` : ''}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -580,37 +450,7 @@ export const WeeklyLessonPlanTab: React.FC = () => {
             <RefreshCw className="h-4 w-4" />
           </button>
           <button
-            onClick={() => {
-              if (currentPlan) {
-                setSelectedPlanForReview(currentPlan);
-                setReviewNotes(currentPlan.reviewerFeedback || '');
-              } else {
-                setToastMessage({
-                  type: 'warning',
-                  text: 'Vui lòng chọn một giáo án tuần đã có để thẩm định chuyên môn.',
-                });
-              }
-            }}
-            className="px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer flex items-center gap-1.5"
-          >
-            <Award className="h-4 w-4 text-[#E5A93C]" />
-            <span>Thẩm Định (Giáo Vụ)</span>
-          </button>
-          <button
-            onClick={() => {
-              if (currentPlan) {
-                reset({
-                  weekNumber: currentPlan.weekNumber,
-                  weekRange: currentPlan.weekRange,
-                  classId: currentPlan.classId,
-                  themeTopic: currentPlan.themeTopic,
-                  objectives: currentPlan.objectives,
-                  scheduleMatrix: currentPlan.scheduleMatrix,
-                  attachmentUrls: currentPlan.attachmentUrls || [],
-                });
-              }
-              setIsComposerOpen(true);
-            }}
+            onClick={openComposer}
             className="px-5 py-2 rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white font-semibold text-xs shadow-sm transition min-h-[40px] flex items-center gap-1.5 cursor-pointer"
           >
             <Edit3 className="h-4 w-4" />
@@ -639,6 +479,17 @@ export const WeeklyLessonPlanTab: React.FC = () => {
                   <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
                     <Clock className="h-3.5 w-3.5" />
                     <span>CHỜ GIÁO VỤ PHÊ DUYỆT</span>
+                  </span>
+                )}
+                {currentPlan.status === 'ACADEMIC_APPROVED' && (
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-300 flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>GIÁO VỤ ĐÃ THẨM ĐỊNH – CHỜ BGH DUYỆT</span>
+                  </span>
+                )}
+                {currentPlan.isSubmittedLate && (
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                    NỘP MUỘN
                   </span>
                 )}
                 {currentPlan.status === 'REVISION_REQUESTED' && (
@@ -682,7 +533,10 @@ export const WeeklyLessonPlanTab: React.FC = () => {
             <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
               <div className="font-bold text-amber-800 flex items-center gap-1.5">
                 <AlertTriangle className="h-4 w-4 text-amber-600" />
-                <span>Nhận xét chuyên môn của Cán bộ Giáo vụ ({currentPlan.reviewerName}):</span>
+                <span>
+                  {currentPlan.reviewerRole === 'BGH' ? 'Ý kiến Ban Giám hiệu' : 'Nhận xét chuyên môn của Cán bộ Giáo vụ'}
+                  {currentPlan.reviewerName ? ` (${currentPlan.reviewerName})` : ''}:
+                </span>
               </div>
               <p className="text-amber-900 leading-relaxed pl-5">{currentPlan.reviewerFeedback}</p>
             </div>

@@ -51,10 +51,10 @@ export const ReAuthExportModal: React.FC<ReAuthExportModalProps> = ({
       const isValid = await auditLogApi.reauthenticate(password);
 
       if (!isValid) {
-        setAuthError(
-          'Xác thực danh tính thất bại. Đã hủy bỏ thao tác xuất nhật ký an ninh.'
-        );
-        onError('Xác thực danh tính thất bại. Đã hủy bỏ thao tác xuất nhật ký an ninh.');
+        const msg = 'MSG-055: Xác thực danh tính thất bại. Đã hủy bỏ thao tác xuất nhật ký an ninh.';
+        setAuthError(msg);
+        onError(msg);
+        setPassword('');
         setLoading(false);
         return;
       }
@@ -217,7 +217,7 @@ export const ReAuthExportModal: React.FC<ReAuthExportModalProps> = ({
               />
             </div>
             <p className="text-[11px] text-slate-500 mt-1">
-              (Gợi ý trải nghiệm kiểm thử: Nhập mật khẩu hiện tại hoặc tối thiểu 6 ký tự)
+              Nhập đúng mật khẩu đăng nhập hiện tại của tài khoản đang sử dụng.
             </p>
           </div>
 

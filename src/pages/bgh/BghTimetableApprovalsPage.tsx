@@ -110,15 +110,29 @@ export const BghTimetableApprovalsPage: React.FC = () => {
     revisionMutation.mutate({ classId: revisingClass.classId, reason: revisionNotes.trim() });
   };
 
-  const daysOfWeek = [
+  const allDays = [
     { key: 'MONDAY', label: 'Thứ Hai' },
     { key: 'TUESDAY', label: 'Thứ Ba' },
     { key: 'WEDNESDAY', label: 'Thứ Tư' },
     { key: 'THURSDAY', label: 'Thứ Năm' },
     { key: 'FRIDAY', label: 'Thứ Sáu' },
+    { key: 'SATURDAY', label: 'Thứ Bảy' },
+    { key: 'SUNDAY', label: 'Chủ Nhật' },
   ];
 
   const currentSlots: TimetableSlot[] = detailData?.slots || viewingDetail?.slots || [];
+  const detail = detailData || viewingDetail;
+  // TC_WF10_07: Luôn hiển thị Thứ 2 – Thứ 7 (kể cả Thứ Bảy không có tiết → "Nghỉ / Tự do");
+  // Chủ Nhật chỉ hiện khi có tiết học
+  const daysOfWeek = allDays.filter(
+    (d, idx) => idx < 6 || currentSlots.some((s) => (s.dayOfWeek || '').toUpperCase() === d.key)
+  );
+  const formatDate = (d?: string) => (d ? d.split('-').reverse().join('/') : '');
+  const statusText = (st?: string) =>
+    st === 'APPROVED' || st === 'PUBLISHED' ? 'Đã ban hành'
+      : st === 'NEEDS_REVISION' ? 'Cần chỉnh sửa'
+      : st === 'NOT_SUBMITTED' ? 'Giáo vụ chưa gửi'
+      : 'Chờ BGH phê duyệt';
 
   return (
     <div className="space-y-6 p-6">
@@ -187,6 +201,7 @@ export const BghTimetableApprovalsPage: React.FC = () => {
             const isApproved = item.status === 'APPROVED' || item.status === 'PUBLISHED';
             const isRevision = item.status === 'NEEDS_REVISION';
             const isPending = item.status === 'PENDING' || item.status === 'PENDING_APPROVAL';
+            const isNotSubmitted = item.status === 'NOT_SUBMITTED';
 
             return (
               <div
@@ -213,8 +228,13 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                       )}
                       {isPending && (
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
-                          <Clock className="w-3.5 h-3.5 animate-spin" />
+                          <Clock className="w-3.5 h-3.5" />
                           <span>CHỜ BGH DUYỆT</span>
+                        </span>
+                      )}
+                      {isNotSubmitted && (
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-500 border border-slate-200">
+                          <span>CHƯA GỬI DUYỆT</span>
                         </span>
                       )}
                     </div>
@@ -233,6 +253,16 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                       <span className="text-slate-400">Phòng học:</span>
                       <strong className="text-slate-800 font-bold">{item.roomName}</strong>
                     </div>
+
+                    {item.weekNumber != null && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-400">Tuần:</span>
+                        <strong className="text-slate-800 font-bold">
+                          Tuần {item.weekNumber}
+                          {item.startDate ? ` (${formatDate(item.startDate)} – ${formatDate(item.endDate)})` : ''}
+                        </strong>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between">
                       <span className="text-slate-400">Tổng số tiết học/tuần:</span>
@@ -259,7 +289,7 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                     <span>Xem lịch học</span>
                   </button>
 
-                  {!isApproved && (
+                  {!isApproved && !isNotSubmitted && (
                     <button
                       type="button"
                       onClick={() => approveMutation.mutate(item.classId)}
@@ -271,7 +301,7 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                     </button>
                   )}
 
-                  {!isRevision && (
+                  {!isRevision && !isNotSubmitted && (
                     <button
                       type="button"
                       onClick={() => openRevisionModal(item)}
@@ -312,7 +342,12 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-lg font-bold">Thời Khóa Biểu: {viewingDetail.className}</h3>
-                  <p className="text-xs text-[#78C2AD]">Phòng: {viewingDetail.roomName}  Ban Giám Hiệu</p>
+                  <p className="text-xs text-[#78C2AD]">
+                    {detail?.weekNumber != null ? `Tuần ${detail.weekNumber}` : 'Chưa có TKB tuần'}
+                    {detail?.startDate ? ` (${formatDate(detail.startDate)} – ${formatDate(detail.endDate)})` : ''}
+                    {' • '}Phòng: {viewingDetail.roomName}
+                    {' • '}Tổng số tiết học/tuần: {currentSlots.length} tiết
+                  </p>
                 </div>
               </div>
               <button onClick={() => setViewingDetail(null)} className="p-1 rounded-full text-white/80 hover:bg-white/10">
@@ -328,12 +363,21 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                 </div>
               ) : currentSlots.length === 0 ? (
                 <div className="p-8 text-center bg-slate-50 rounded-2xl border border-slate-200 text-slate-400">
-                  <p className="text-sm font-semibold">Lớp học này chưa có tiết học nào được thiết lập trong tuần</p>
+                  <p className="text-sm font-semibold">
+                    {detail?.status === 'NOT_SUBMITTED'
+                      ? 'Cán bộ Giáo vụ chưa gửi thời khóa biểu tuần nào của lớp này'
+                      : 'Thời khóa biểu tuần được gửi chưa có tiết học nào'}
+                  </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                <div
+                  className="grid grid-cols-1 gap-3"
+                  style={{ gridTemplateColumns: `repeat(${daysOfWeek.length}, minmax(0, 1fr))` }}
+                >
                   {daysOfWeek.map((day) => {
-                    const daySlots = currentSlots.filter((s) => s.dayOfWeek === day.key);
+                    const daySlots = currentSlots
+                      .filter((s) => (s.dayOfWeek || '').toUpperCase() === day.key)
+                      .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
 
                     return (
                       <div key={day.key} className="bg-slate-50 rounded-2xl p-3 border border-slate-200">
@@ -353,6 +397,12 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                                   {s.startTime?.substring(0, 5)} - {s.endTime?.substring(0, 5)}
                                 </span>
                                 <h4 className="text-xs font-bold text-slate-800 line-clamp-2">{s.activityName}</h4>
+                                {(s.teacherName || s.roomName) && (
+                                  <p className="text-[10px] text-slate-500 mt-1 leading-snug">
+                                    {s.teacherName && <span className="block truncate">GV: {s.teacherName}</span>}
+                                    {s.roomName && <span className="block truncate">Phòng: {s.roomName}</span>}
+                                  </p>
+                                )}
                               </div>
                             ))
                           )}
@@ -366,16 +416,20 @@ export const BghTimetableApprovalsPage: React.FC = () => {
 
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
               <span className="text-xs text-slate-500">
-                Trạng thái: <strong className="text-slate-800">{viewingDetail.status}</strong>
+                Trạng thái: <strong className="text-slate-800">{statusText(detail?.status)}</strong>
+                {detail?.status === 'NEEDS_REVISION' && detail?.revisionNotes && (
+                  <span className="block text-rose-600 mt-0.5">Đã yêu cầu: {detail.revisionNotes}</span>
+                )}
               </span>
 
+              {detail?.status !== 'APPROVED' && detail?.status !== 'PUBLISHED' && detail?.status !== 'NOT_SUBMITTED' && (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => openRevisionModal(viewingDetail)}
                   className="px-4 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold transition"
                 >
-                  Yêu cầu chỉnh sửa (Rẽ nhánh A1)
+                  Yêu cầu chỉnh sửa
                 </button>
                 <button
                   type="button"
@@ -386,6 +440,7 @@ export const BghTimetableApprovalsPage: React.FC = () => {
                   {approveMutation.isPending ? 'Đang duyệt...' : 'Phê duyệt & Ban hành'}
                 </button>
               </div>
+              )}
             </div>
           </div>
         </div>

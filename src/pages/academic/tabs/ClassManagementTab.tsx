@@ -1988,7 +1988,7 @@ export const ClassManagementTab: React.FC = () => {
                   <div>
                     <span className="font-bold">Cảnh báo:</span> Lớp học hiện vẫn còn <strong>{archivingClass.currentEnrollment} học sinh</strong> đang liên kết.
                     Theo quy định, chỉ được đóng sổ lưu trữ khi toàn bộ học sinh đã hoàn tất kết chuyển hoặc ra trường (sĩ số = 0).
-                    <p className="font-bold text-rose-700 mt-1"></p>
+                    <p className="font-bold text-rose-700 mt-1">Không thể đóng lớp đang có học sinh.</p>
                   </div>
                 </div>
               ) : (
@@ -2010,9 +2010,15 @@ export const ClassManagementTab: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => archiveClassMutation.mutate(archivingClass.id)}
-                  disabled={archiveClassMutation.isPending}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 shadow-sm transition-all"
+                  onClick={() => {
+                    if (archivingClass.currentEnrollment > 0) {
+                      error('Không thể đóng lớp đang có học sinh.');
+                      return;
+                    }
+                    archiveClassMutation.mutate(archivingClass.id);
+                  }}
+                  disabled={archiveClassMutation.isPending || archivingClass.currentEnrollment > 0}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {archiveClassMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
                   Xác Nhận Đóng Hồ Sơ Lớp

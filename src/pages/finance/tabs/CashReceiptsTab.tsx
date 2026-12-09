@@ -464,7 +464,7 @@ export const CashReceiptsTab: React.FC = () => {
     <div className="space-y-6">
       {toast && (
         <div
-          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-white transition-all transform animate-bounce ${toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
+          className={`fixed top-5 right-5 z-[9999] flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-white transition-all transform animate-bounce ${toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
             }`}
         >
           {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}

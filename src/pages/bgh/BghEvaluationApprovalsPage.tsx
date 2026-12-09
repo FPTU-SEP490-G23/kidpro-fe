@@ -19,15 +19,32 @@ import {
 } from 'lucide-react';
 import developmentEvaluationApi, {
   DevelopmentEvaluationDto,
+  EvaluationPeriodDto,
 } from '../../api/developmentEvaluationApi';
+import axiosClient from '../../api/axiosClient';
+
+const currentAcademicYear = () => {
+  const now = new Date();
+  const start = now.getMonth() + 1 >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}-${start + 1}`;
+};
+
+/** Hiển thị điểm: số (thang 10) giữ nguyên, Đạt / Cần rèn luyện hiển thị chữ. */
+const scoreText = (v?: string) => {
+  if (!v) return '—';
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? `${n.toFixed(1)} / 10` : v;
+};
 import classApprovalApi, { ClassApprovalItem } from '../../api/classApprovalApi';
 
 export const BghEvaluationApprovalsPage: React.FC = () => {
   const [evaluations, setEvaluations] = useState<DevelopmentEvaluationDto[]>([]);
   const [classes, setClasses] = useState<ClassApprovalItem[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [period, setPeriod] = useState<string>('Tháng 10/2026');
+  const [statusFilter, setStatusFilter] = useState<string>('PENDING');
+  const [academicYear, setAcademicYear] = useState<string>(currentAcademicYear());
+  const [periods, setPeriods] = useState<EvaluationPeriodDto[]>([]);
+  const [period, setPeriod] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
 
   // Detail & Action Modals
@@ -36,6 +53,8 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
   const [rejectModalOpen, setRejectModalOpen] = useState<boolean>(false);
   const [actionEval, setActionEval] = useState<DevelopmentEvaluationDto | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
+  // Lỗi của modal yêu cầu sửa: hiển thị ngay trong modal thay vì ở trang phía sau lớp phủ
+  const [rejectError, setRejectError] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   // Alert toast
@@ -54,12 +73,39 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
     }
   };
 
+  // Năm học đang hoạt động + danh mục kỳ đánh giá chuẩn (khớp với App giáo viên)
+  useEffect(() => {
+    (async () => {
+      try {
+        const res: any = await axiosClient.get('/academic-years/active');
+        const name: string | undefined = res?.data?.yearName || res?.data?.name || res?.yearName || res?.name;
+        const m = name?.match(/(20\d{2})\s*[-–/]\s*(20\d{2})/);
+        if (m) setAcademicYear(`${m[1]}-${m[2]}`);
+      } catch {
+        /* dùng năm học tính theo ngày hiện tại */
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const list = await developmentEvaluationApi.getPeriods(academicYear);
+        setPeriods(list);
+        setPeriod((prev) => (list.some((p) => p.code === prev) ? prev : (list.find((p) => p.recommended) || list[0])?.code || ''));
+      } catch {
+        setPeriods([]);
+      }
+    })();
+  }, [academicYear]);
+
   const fetchEvaluations = async () => {
     try {
       setLoading(true);
       const res = await developmentEvaluationApi.getEvaluations({
         classId: selectedClassId || undefined,
         period: period || undefined,
+        academicYear,
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
       });
       setEvaluations(Array.isArray(res) ? res : ((res as any)?.data || []));
@@ -76,7 +122,7 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
 
   useEffect(() => {
     fetchEvaluations();
-  }, [selectedClassId, statusFilter, period]);
+  }, [selectedClassId, statusFilter, period, academicYear]);
 
   const handleApprove = async (ev: DevelopmentEvaluationDto) => {
     try {
@@ -97,17 +143,19 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
   const handleBatchApprove = async () => {
     try {
       setSubmitting(true);
-      const res = await developmentEvaluationApi.batchApprove({
+      const res: any = await developmentEvaluationApi.batchApprove({
         classId: selectedClassId,
-        period: period,
+        period,
+        academicYear,
       });
+      const approvedCount = res?.approvedCount ?? res?.data?.approvedCount ?? 0;
       setAlertInfo({
-        type: 'success',
-        message: (res as any)?.message || (res as any)?.data?.message || 'Đã phê duyệt toàn bộ phiếu đánh giá của lớp thành công và công bố cho phụ huynh.',
+        type: approvedCount > 0 ? 'success' : 'error',
+        message: res?.message || res?.data?.message || 'Đã phê duyệt toàn bộ phiếu đánh giá của lớp.',
       });
       fetchEvaluations();
     } catch (err: any) {
-      setAlertInfo({ type: 'error', message: 'Lỗi khi duyệt hàng loạt phiếu đánh giá.' });
+      setAlertInfo({ type: 'error', message: err?.response?.data?.message || 'Lỗi khi duyệt hàng loạt phiếu đánh giá.' });
     } finally {
       setSubmitting(false);
     }
@@ -116,13 +164,11 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
   const handleReject = async () => {
     if (!actionEval) return;
     if (!rejectReason.trim()) {
-      setAlertInfo({
-        type: 'error',
-        message: 'Vui lòng nhập đầy đủ lý do và định hướng chỉnh sửa nhận xét sư phạm khi từ chối phê duyệt.',
-      });
+      setRejectError('Vui lòng nhập đầy đủ lý do và định hướng chỉnh sửa nhận xét sư phạm khi từ chối phê duyệt.');
       return;
     }
     try {
+      setRejectError('');
       setSubmitting(true);
       const res = await developmentEvaluationApi.reject(actionEval.evaluationId, rejectReason.trim());
       setAlertInfo({
@@ -133,7 +179,7 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
       setRejectReason('');
       fetchEvaluations();
     } catch (err: any) {
-      setAlertInfo({ type: 'error', message: 'Lỗi khi từ chối phiếu đánh giá.' });
+      setRejectError(err?.response?.data?.message || 'Lỗi khi từ chối phiếu đánh giá.');
     } finally {
       setSubmitting(false);
     }
@@ -162,7 +208,8 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
         <div className="flex items-center gap-3">
           <button
             onClick={handleBatchApprove}
-            disabled={evaluations.length === 0}
+            disabled={!selectedClassId || submitting || !evaluations.some((e) => e.status === 'PENDING')}
+            title={!selectedClassId ? 'Chọn một lớp để duyệt cả lớp' : ''}
             className="flex items-center gap-2 px-5 py-2.5 bg-[#275A4E] text-white rounded-xl text-sm font-semibold hover:bg-[#1E4D40] transition-colors shadow-sm disabled:opacity-50"
           >
             <Check className="w-4 h-4" />
@@ -210,11 +257,27 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
               onChange={(e) => setSelectedClassId(e.target.value)}
               className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none font-semibold text-slate-700"
             >
+              <option value="">Tất cả lớp</option>
               {classes.map((cls) => (
                 <option key={cls.classId} value={cls.classId}>
                   {cls.className} ({cls.gradeLevel})
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Năm học:</span>
+            <select
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none font-semibold text-slate-700"
+            >
+              {[0, -1].map((offset) => {
+                const start = Number(currentAcademicYear().slice(0, 4)) + offset;
+                const y = `${start}-${start + 1}`;
+                return <option key={y} value={y}>{y}</option>;
+              })}
             </select>
           </div>
 
@@ -225,9 +288,10 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
               onChange={(e) => setPeriod(e.target.value)}
               className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none font-semibold text-slate-700"
             >
-              <option value="Tháng 10/2026">Tháng 10/2026</option>
-              <option value="Học kỳ 1">Học kỳ 1 (2025-2026)</option>
-              <option value="Học kỳ 2">Học kỳ 2 (2025-2026)</option>
+              <option value="ALL">Tất cả kỳ</option>
+              {periods.map((p) => (
+                <option key={p.code} value={p.code}>{p.label}</option>
+              ))}
             </select>
           </div>
 
@@ -287,9 +351,14 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 text-slate-600 font-medium">{ev.className}</td>
                     <td className="px-6 py-4 text-slate-700">{ev.teacherName}</td>
-                    <td className="px-6 py-4 max-w-xs text-slate-600 truncate">
-                      <span className="block truncate font-medium">TC: {ev.physicalScore}</span>
-                      <span className="block truncate text-slate-400">NT: {ev.cognitiveScore}</span>
+                    <td className="px-6 py-4 max-w-xs text-slate-600">
+                      <span className="block text-[11px] text-[#275A4E] font-semibold">{ev.periodLabel || ev.evaluationPeriod}</span>
+                      <span className="block truncate">
+                        TC {scoreText(ev.physicalScore)} · NT {scoreText(ev.cognitiveScore)} · NN {scoreText(ev.languageScore)}
+                      </span>
+                      <span className="block truncate text-slate-400">
+                        XH {scoreText(ev.socialEmotionalScore)} · TM {scoreText(ev.aestheticScore)}
+                      </span>
                     </td>
                     <td className="px-6 py-4">
                       {ev.status === 'APPROVED' ? (
@@ -331,6 +400,8 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
                             <button
                               onClick={() => {
                                 setActionEval(ev);
+                                setRejectReason('');
+                                setRejectError('');
                                 setRejectModalOpen(true);
                               }}
                               className="p-1.5 border border-rose-300 text-rose-600 rounded-lg hover:bg-rose-50"
@@ -360,7 +431,7 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
                   Phiếu Đánh Giá: {selectedEval.studentName} ({selectedEval.studentCode})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Lớp: {selectedEval.className} • Kỳ: {selectedEval.evaluationPeriod} • GV: {selectedEval.teacherName}
+                  Lớp: {selectedEval.className} • Kỳ: {selectedEval.periodLabel || selectedEval.evaluationPeriod} • GV: {selectedEval.teacherName}
                 </p>
               </div>
               <button onClick={() => setDetailModalOpen(false)} className="text-slate-400 hover:text-slate-600">
@@ -371,27 +442,34 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
             <div className="space-y-3 text-xs">
               <div className="p-3 bg-slate-50 rounded-xl space-y-1">
                 <span className="font-bold text-[#275A4E] block">1. Lĩnh Vực Phát Triển Thể Chất:</span>
-                <p className="text-slate-700 leading-relaxed">{selectedEval.physicalScore}</p>
+                <p className="text-slate-700 leading-relaxed font-semibold">{scoreText(selectedEval.physicalScore)}</p>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-xl space-y-1">
                 <span className="font-bold text-[#275A4E] block">2. Lĩnh Vực Phát Triển Nhận Thức:</span>
-                <p className="text-slate-700 leading-relaxed">{selectedEval.cognitiveScore}</p>
+                <p className="text-slate-700 leading-relaxed font-semibold">{scoreText(selectedEval.cognitiveScore)}</p>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-xl space-y-1">
                 <span className="font-bold text-[#275A4E] block">3. Lĩnh Vực Phát Triển Ngôn Ngữ:</span>
-                <p className="text-slate-700 leading-relaxed">{selectedEval.languageScore}</p>
+                <p className="text-slate-700 leading-relaxed font-semibold">{scoreText(selectedEval.languageScore)}</p>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-xl space-y-1">
                 <span className="font-bold text-[#275A4E] block">4. Lĩnh Vực Tình Cảm & Kỹ Năng Xã Hội:</span>
-                <p className="text-slate-700 leading-relaxed">{selectedEval.socialEmotionalScore}</p>
+                <p className="text-slate-700 leading-relaxed font-semibold">{scoreText(selectedEval.socialEmotionalScore)}</p>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-xl space-y-1">
                 <span className="font-bold text-[#275A4E] block">5. Lĩnh Vực Phát Triển Thẩm Mỹ:</span>
-                <p className="text-slate-700 leading-relaxed">{selectedEval.aestheticScore}</p>
+                <p className="text-slate-700 leading-relaxed font-semibold">{scoreText(selectedEval.aestheticScore)}</p>
+              </div>
+
+              <div className="p-3 bg-emerald-50/60 border border-emerald-100 rounded-xl space-y-1">
+                <span className="font-bold text-[#275A4E] block">Nhận xét sư phạm của giáo viên:</span>
+                <p className="text-slate-700 leading-relaxed whitespace-pre-line">
+                  {selectedEval.teacherComments || 'Giáo viên chưa nhập nhận xét.'}
+                </p>
               </div>
 
               {selectedEval.reviewNote && (
@@ -441,15 +519,29 @@ export const BghEvaluationApprovalsPage: React.FC = () => {
               </label>
               <textarea
                 value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
+                onChange={(e) => {
+                  setRejectReason(e.target.value);
+                  if (rejectError) setRejectError('');
+                }}
                 placeholder="Ví dụ: Cần điều chỉnh từ ngữ mang tính động viên; Cụ thể hóa kỹ năng vận động tinh của trẻ..."
                 rows={4}
-                className="w-full text-sm p-3 border border-rose-200 rounded-xl focus:outline-none focus:border-rose-500"
+                className={`w-full text-sm p-3 border rounded-xl focus:outline-none focus:border-rose-500 ${
+                  rejectError ? 'border-rose-500 bg-rose-50/40' : 'border-rose-200'
+                }`}
               />
+              {rejectError && (
+                <div className="mt-2 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{rejectError}</span>
+                </div>
+              )}
             </div>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
-                onClick={() => setRejectModalOpen(false)}
+                onClick={() => {
+                  setRejectModalOpen(false);
+                  setRejectError('');
+                }}
                 className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-sm"
               >
                 Hủy bỏ

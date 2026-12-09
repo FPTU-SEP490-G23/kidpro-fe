@@ -55,6 +55,53 @@ const STANDARD_TIME_SLOTS = [
   { start: '15:30', end: '17:00', label: 'Vui chơi tự do & Trả trẻ', isRoutine: true },
 ];
 
+// ── MSG-069: khung ăn trưa / ngủ trưa bắt buộc (đồng bộ quy tắc với backend) ──
+const stripVi = (s: string) =>
+  (s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+const isLunchSlot = (it: TimetableItemDTO) =>
+  (it.activityType || '').toUpperCase() === 'LUNCH' || /an trua|bua trua|com trua/.test(stripVi(it.activityName));
+const isNapSlot = (it: TimetableItemDTO) =>
+  (it.activityType || '').toUpperCase() === 'NAP' || /ngu trua|giac ngu/.test(stripVi(it.activityName));
+const toMinutes = (t: string) => {
+  const [h, m] = (t || '00:00').split(':').map(Number);
+  return h * 60 + m;
+};
+const LUNCH_TEMPLATE = { start: '11:00', end: '12:00', label: 'Vệ sinh & Bữa ăn trưa', type: 'LUNCH' };
+const NAP_TEMPLATE = { start: '12:00', end: '14:00', label: 'Giấc ngủ trưa', type: 'NAP' };
+
+/** Trả về danh sách ngày học cả ngày (sáng -> chiều) đang thiếu khung ăn trưa / ngủ trưa hợp lệ. */
+const findMealNapViolations = (items: TimetableItemDTO[]) => {
+  const byDay: Record<string, TimetableItemDTO[]> = {};
+  items.forEach((it) => {
+    const d = (it.dayOfWeek || '').toUpperCase();
+    (byDay[d] = byDay[d] || []).push(it);
+  });
+  const result: { day: string; missingLunch: boolean; missingNap: boolean }[] = [];
+  Object.entries(byDay).forEach(([day, list]) => {
+    const earliest = Math.min(...list.map((i) => toMinutes(i.startTime)));
+    const latest = Math.max(...list.map((i) => toMinutes(i.endTime)));
+    const fullDay = earliest < toMinutes('11:30') && latest > toMinutes('13:30');
+    if (!fullDay) return;
+    const hasLunch = list.some(
+      (i) => isLunchSlot(i) && toMinutes(i.startTime) >= toMinutes('10:00') && toMinutes(i.endTime) <= toMinutes('13:00')
+    );
+    const hasNap = list.some(
+      (i) =>
+        isNapSlot(i) &&
+        toMinutes(i.startTime) >= toMinutes('11:00') &&
+        toMinutes(i.endTime) <= toMinutes('15:30') &&
+        toMinutes(i.endTime) - toMinutes(i.startTime) >= 90
+    );
+    if (!hasLunch || !hasNap) result.push({ day, missingLunch: !hasLunch, missingNap: !hasNap });
+  });
+  return result;
+};
+
 export const TimetableManagementTab: React.FC = () => {
   const queryClient = useQueryClient();
   const { success, error, warning } = useToast();
@@ -76,6 +123,7 @@ export const TimetableManagementTab: React.FC = () => {
   const [slotActivityName, setSlotActivityName] = useState<string>('');
   const [slotTeacherId, setSlotTeacherId] = useState<string>('');
   const [slotRoomId, setSlotRoomId] = useState<string>('');
+  const [mealNapResult, setMealNapResult] = useState<{ valid: boolean; message: string } | null>(null);
 
   // 1. Fetch Academic Years
   const { data: academicYears = [] } = useQuery({
@@ -238,6 +286,7 @@ export const TimetableManagementTab: React.FC = () => {
 
   // Sync server items to local state on fetch
   React.useEffect(() => {
+    setMealNapResult(null);
     if (serverTimetable?.items) {
       setLocalItems(serverTimetable.items);
     } else {
@@ -249,6 +298,9 @@ export const TimetableManagementTab: React.FC = () => {
   const saveDraftMutation = useMutation({
     mutationFn: async () => {
       if (!selectedClassId) throw new Error('Vui lòng chọn lớp học');
+      if (findMealNapViolations(localItems).length > 0) {
+        throw new Error('MSG-069: Thời khóa biểu mầm non bắt buộc phải bố trí đầy đủ khung giờ ăn trưa và ngủ trưa cho trẻ.');
+      }
 
       // Sanitize items: ensure teacherId and roomId are valid UUIDs, resolving from name if needed
       const sanitizedItems = localItems.map((it) => {
@@ -344,6 +396,56 @@ export const TimetableManagementTab: React.FC = () => {
     }
   });
 
+  // MSG-069: Kiểm tra khung Ăn / Ngủ trưa (gọi backend để dùng chung quy tắc khi lưu)
+  const checkMealNapMutation = useMutation({
+    mutationFn: async () => timetableService.checkMealAndNap(localItems),
+    onSuccess: (res) => {
+      setMealNapResult(res);
+      if (res.valid) success(res.message);
+      else error(res.message);
+    },
+    onError: (err: any) => {
+      // Mất kết nối backend: kiểm tra cục bộ cùng quy tắc
+      const violations = findMealNapViolations(localItems);
+      const msg = violations.length === 0
+        ? 'Thời khóa biểu đã bố trí đầy đủ khung ăn trưa và ngủ trưa.'
+        : 'MSG-069: Thời khóa biểu mầm non bắt buộc phải bố trí đầy đủ khung giờ ăn trưa và ngủ trưa cho trẻ.';
+      setMealNapResult({ valid: violations.length === 0, message: err?.response?.data?.message || msg });
+      if (violations.length === 0) success(msg); else error(msg);
+    },
+  });
+
+  const mealNapViolations = useMemo(() => findMealNapViolations(localItems), [localItems]);
+
+  // Bổ sung khung chuẩn 11:00-12:00 Ăn trưa, 12:00-14:00 Ngủ trưa cho các ngày còn thiếu (bỏ qua nếu trùng giờ)
+  const onAddStandardMealNap = () => {
+    const additions: TimetableItemDTO[] = [];
+    const skipped: string[] = [];
+    mealNapViolations.forEach((v) => {
+      const dayItems = localItems.filter((it) => it.dayOfWeek.toUpperCase() === v.day);
+      const tryAdd = (tpl: typeof LUNCH_TEMPLATE) => {
+        const overlap = dayItems.some(
+          (it) => toMinutes(tpl.start) < toMinutes(it.endTime) && toMinutes(tpl.end) > toMinutes(it.startTime)
+        );
+        if (overlap) {
+          skipped.push(`${DAYS_OF_WEEK.find((d) => d.key === v.day)?.label || v.day} (${tpl.label})`);
+          return;
+        }
+        additions.push({ dayOfWeek: v.day, startTime: tpl.start, endTime: tpl.end, activityName: tpl.label, activityType: tpl.type });
+      };
+      if (v.missingLunch) tryAdd(LUNCH_TEMPLATE);
+      if (v.missingNap) tryAdd(NAP_TEMPLATE);
+    });
+    if (additions.length > 0) {
+      setLocalItems((prev) => [...prev, ...additions]);
+      setMealNapResult(null);
+      success(`Đã bổ sung ${additions.length} khung Ăn trưa / Ngủ trưa chuẩn. Nhấn "Lưu & Trình BGH Duyệt" để lưu.`);
+    }
+    if (skipped.length > 0) {
+      warning(`Không thể tự bổ sung do trùng giờ với tiết khác: ${skipped.join(', ')}. Vui lòng điều chỉnh tiết học bị trùng.`);
+    }
+  };
+
   // Handlers for Slot Editing
   const onOpenAddSlot = (day: string, slot?: { start: string; end: string; label: string }) => {
     if (!isCurrentYearActive) {
@@ -417,6 +519,25 @@ export const TimetableManagementTab: React.FC = () => {
     const diffMinutes = (endH * 60 + endM) - (startH * 60 + startM);
     if (diffMinutes < 30) {
       error('Thời lượng một tiết học/hoạt động phải tối thiểu 30 phút.');
+      return;
+    }
+
+    // MSG-070: Cùng lớp, cùng ngày không được có 2 tiết trùng/chồng giờ (dù khác môn, cùng hay khác giáo viên)
+    const newStart = startH * 60 + startM;
+    const newEnd = endH * 60 + endM;
+    const clash = localItems.find(
+      (it) =>
+        it !== editingSlot &&
+        (it.dayOfWeek || '').toUpperCase() === slotDay.toUpperCase() &&
+        newStart < toMinutes(it.endTime) &&
+        newEnd > toMinutes(it.startTime)
+    );
+    if (clash) {
+      error(
+        `MSG-070: Phát hiện xung đột lịch dạy. Khung ${slotStartTime}–${slotEndTime} trùng với "${clash.activityName}" ` +
+          `(${clash.startTime?.substring(0, 5)}–${clash.endTime?.substring(0, 5)}) cùng ngày của lớp này. ` +
+          'Vui lòng xử lý các điểm trùng lặp trước khi ban hành.'
+      );
       return;
     }
 
@@ -558,16 +679,34 @@ export const TimetableManagementTab: React.FC = () => {
             <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold ${
               status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
               status === 'PENDING_APPROVAL' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+              status === 'NEEDS_REVISION' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
               'bg-slate-100 text-slate-600'
             }`}>
               {status === 'APPROVED' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
               {status === 'PENDING_APPROVAL' && <Clock className="w-3.5 h-3.5 text-amber-600" />}
-              <span>{status === 'APPROVED' ? 'Đã Ban Hành' : status === 'PENDING_APPROVAL' ? 'Chờ BGH Phê Duyệt' : 'Bản Thảo (Chưa Lưu)'}</span>
+              {status === 'NEEDS_REVISION' && <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />}
+              <span>
+                {status === 'APPROVED' ? 'Đã Ban Hành'
+                  : status === 'PENDING_APPROVAL' ? 'Chờ BGH Phê Duyệt'
+                  : status === 'NEEDS_REVISION' ? 'BGH Yêu Cầu Chỉnh Sửa'
+                  : 'Bản Thảo (Chưa Lưu)'}
+              </span>
             </span>
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={checkMealNapMutation.isPending || localItems.length === 0}
+              onClick={() => checkMealNapMutation.mutate()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 disabled:opacity-40 transition-colors shadow-xs cursor-pointer"
+              title="Kiểm tra khung giờ ăn trưa và ngủ trưa bắt buộc (MSG-069)"
+            >
+              {checkMealNapMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Info className="w-3.5 h-3.5" />}
+              <span>Kiểm tra Ăn / Ngủ Trưa</span>
+            </button>
+
             <button
               type="button"
               disabled={copyPreviousWeekMutation.isPending || selectedWeekNumber <= 1}
@@ -594,6 +733,45 @@ export const TimetableManagementTab: React.FC = () => {
 
       {/* Timetable Grid View (Monday to Friday, 5 Columns) */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+        {status === 'NEEDS_REVISION' && serverTimetable?.reviewNotes && (
+          <div className="bg-rose-50 border-b border-rose-200 p-3.5 text-rose-900 text-xs font-semibold flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>
+              <strong>Ban Giám hiệu yêu cầu chỉnh sửa:</strong> {serverTimetable.reviewNotes}
+            </span>
+          </div>
+        )}
+        {mealNapViolations.length > 0 && (
+          <div className="bg-rose-50 border-b border-rose-200 p-3.5 text-rose-900 text-xs font-semibold flex flex-wrap items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span className="flex-1 min-w-[240px]">
+              MSG-069: Thời khóa biểu mầm non bắt buộc phải bố trí đầy đủ khung giờ ăn trưa và ngủ trưa cho trẻ.{' '}
+              {mealNapViolations
+                .map((v) => {
+                  const label = DAYS_OF_WEEK.find((d) => d.key === v.day)?.label || v.day;
+                  const missing = [v.missingLunch ? 'Ăn trưa' : '', v.missingNap ? 'Ngủ trưa (≥ 90 phút)' : '']
+                    .filter(Boolean)
+                    .join(' & ');
+                  return `${label}: thiếu ${missing}`;
+                })
+                .join('; ')}
+              .
+            </span>
+            <button
+              type="button"
+              onClick={onAddStandardMealNap}
+              className="px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-100 text-[11px] font-bold cursor-pointer"
+            >
+              Bổ sung khung chuẩn (11:00 Ăn trưa, 12:00–14:00 Ngủ trưa)
+            </button>
+          </div>
+        )}
+        {mealNapResult?.valid && mealNapViolations.length === 0 && (
+          <div className="bg-emerald-50 border-b border-emerald-200 p-3 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{mealNapResult.message}</span>
+          </div>
+        )}
         {!isCurrentYearActive && (
           <div className="bg-amber-50 border-b border-amber-200 p-3.5 text-amber-900 text-xs font-semibold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />

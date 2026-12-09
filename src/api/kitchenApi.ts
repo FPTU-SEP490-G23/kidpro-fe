@@ -44,8 +44,11 @@ export const kitchenApi = {
   // QUẢN LÝ DỊ ỨNG & CHẾ ĐỘ ĂN RIÊNG
   // ==========================================
   // Lấy danh sách học sinh có thẻ cảnh báo dị ứng thực phẩm kèm thông tin lớp
-  getStudentsByAllergy: (date?: string) => {
-    return axiosClient.get<any[]>('/kitchen/allergy-alerts', { params: date ? { date } : {} });
+  // servingOnly=true: chỉ học sinh đi học hôm đó và có món trong thực đơn chứa dị nguyên của bé
+  getStudentsByAllergy: (date?: string, servingOnly = false) => {
+    return axiosClient.get<any[]>('/kitchen/allergy-alerts', {
+      params: { ...(date ? { date } : {}), ...(servingOnly ? { servingOnly: true } : {}) }
+    });
   },
 
   // Cập nhật trạng thái chuẩn bị suất ăn dị ứng cách ly & in nhãn

@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { HeartHandshake, UtensilsCrossed, Award } from 'lucide-react';
+import { HeartHandshake, UtensilsCrossed, Award, ClipboardCheck } from 'lucide-react';
 import BghWeeklyMenuApprovalsPage from '../BghWeeklyMenuApprovalsPage';
 import BghDevelopmentQualityReportPage from '../BghDevelopmentQualityReportPage';
+import BghEvaluationApprovalsPage from '../BghEvaluationApprovalsPage';
 
-export type ChildcareTabKey = 'menu' | 'quality-report';
+export type ChildcareTabKey = 'menu' | 'evaluations' | 'quality-report';
 
 interface TabItem {
   key: ChildcareTabKey;
@@ -19,6 +20,12 @@ const TABS: TabItem[] = [
     label: 'Thực Đơn Tuần',
     description: 'Thẩm định khẩu phần dinh dưỡng và phê duyệt thực đơn tuần của bộ phận cấp dưỡng.',
     icon: UtensilsCrossed,
+  },
+  {
+    key: 'evaluations',
+    label: 'Duyệt Phiếu Đánh Giá',
+    description: 'Phê duyệt hoặc trả lại phiếu đánh giá 5 lĩnh vực phát triển do giáo viên gửi lên.',
+    icon: ClipboardCheck,
   },
   {
     key: 'quality-report',
@@ -37,7 +44,7 @@ export const BghChildcareHubPage: React.FC<Props> = ({ initialTab = 'menu' }) =>
 
   const activeTab: ChildcareTabKey = useMemo(() => {
     const param = searchParams.get('tab');
-    if (param === 'menu' || param === 'quality-report') {
+    if (param === 'menu' || param === 'evaluations' || param === 'quality-report') {
       return param;
     }
     return initialTab;
@@ -97,6 +104,7 @@ export const BghChildcareHubPage: React.FC<Props> = ({ initialTab = 'menu' }) =>
       {/* Tab Content Renderer */}
       <div>
         {activeTab === 'menu' && <BghWeeklyMenuApprovalsPage />}
+        {activeTab === 'evaluations' && <BghEvaluationApprovalsPage />}
         {activeTab === 'quality-report' && <BghDevelopmentQualityReportPage />}
       </div>
     </div>

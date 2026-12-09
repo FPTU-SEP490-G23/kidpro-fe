@@ -417,6 +417,21 @@ export const WeeklyMenuPlanningTab: React.FC = () => {
     setCurrentMonday(getMonday(new Date()));
   };
 
+  // Nhãn nút giữa: thể hiện tuần đang xem so với tuần hiện tại
+  const weekOffset = Math.round(
+    (getMonday(currentMonday).getTime() - getMonday(new Date()).getTime()) / (7 * 24 * 60 * 60 * 1000)
+  );
+  const weekLabel =
+    weekOffset === 0
+      ? 'Tuần hiện tại'
+      : weekOffset === 1
+        ? 'Tuần sau'
+        : weekOffset === -1
+          ? 'Tuần trước'
+          : weekOffset > 0
+            ? `${weekOffset} tuần sau`
+            : `${-weekOffset} tuần trước`;
+
   // Clone from Previous Week action
   const handleClonePreviousWeek = async () => {
     try {
@@ -514,7 +529,7 @@ export const WeeklyMenuPlanningTab: React.FC = () => {
       {/* Toast Notification */}
       {toastMessage && (
         <div
-          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border text-sm font-semibold transition-all duration-300 animate-slide-down ${toastMessage.type === 'success'
+          className={`fixed top-5 right-5 z-[9999] flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border text-sm font-semibold transition-all duration-300 animate-slide-down ${toastMessage.type === 'success'
               ? 'bg-[#EBF7F4] text-[#1E4D40] border-[#78C2AD]'
               : toastMessage.type === 'warning'
                 ? 'bg-[#FEF9EE] text-[#9A6B1F] border-[#E5A93C]'
@@ -568,9 +583,12 @@ export const WeeklyMenuPlanningTab: React.FC = () => {
             </button>
             <button
               onClick={handleCurrentWeek}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#1E4D40] hover:bg-white transition"
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                weekOffset === 0 ? 'text-[#1E4D40] hover:bg-white' : 'bg-white text-amber-700 shadow-xs hover:bg-amber-50'
+              }`}
+              title={weekOffset === 0 ? 'Đang xem tuần hiện tại' : 'Bấm để quay về tuần hiện tại'}
             >
-              Tuần hiện tại
+              {weekLabel}
             </button>
             <button
               onClick={handleNextWeek}

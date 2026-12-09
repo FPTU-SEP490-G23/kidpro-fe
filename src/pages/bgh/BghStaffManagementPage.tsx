@@ -4,6 +4,9 @@ import staffApi, { StaffMember, CreateStaffInput, UpdateStaffInput } from '../..
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { getRoleDisplayName, getRoleBadgeColor } from '../../utils/formatters';
+import { isValidVietnamPhone, normalizePhoneNumber } from '../../utils/validationSchemas';
+
+const STAFF_EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 import {
   Users,
   UserPlus,
@@ -186,25 +189,42 @@ export const BghStaffManagementPage: React.FC = () => {
     setSelectedRole(staff.role || 'TEACHER');
   };
 
+  // Validate chung cho form Thêm/Sửa nhân sự (TC_WF09_13)
+  const validateStaffForm = (requireEmail: boolean, current?: StaffMember): string | null => {
+    if (!fullName.trim() || !phoneNumber.trim()) {
+      return 'Vui lòng điền họ tên và số điện thoại';
+    }
+    if (!isValidVietnamPhone(phoneNumber)) {
+      return 'Số điện thoại phải gồm 10 chữ số (đầu 03, 05, 07, 08, 09)';
+    }
+    const emailValue = email.trim().toLowerCase();
+    if (!emailValue) {
+      return requireEmail ? 'Vui lòng nhập địa chỉ email/Gmail để hệ thống gửi thông báo tài khoản' : null;
+    }
+    if (!STAFF_EMAIL_REGEX.test(emailValue)) {
+      return 'Địa chỉ email không đúng định dạng (ví dụ: giaovien@gmail.com)';
+    }
+    const duplicated = staffList.some(
+      (s) => s.staffId !== current?.staffId && (s.email || '').trim().toLowerCase() === emailValue
+    );
+    if (duplicated) {
+      return 'Email của nhân sự đã tồn tại trong hệ thống. Vui lòng kiểm tra lại.';
+    }
+    return null;
+  };
+
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !phoneNumber.trim()) {
-      setFormError('Vui lòng điền đầy đủ họ tên và số điện thoại');
-      return;
-    }
-    if (!email.trim()) {
-      setFormError('Vui lòng nhập địa chỉ email/Gmail để hệ thống gửi thông báo tài khoản');
-      return;
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      setFormError('Địa chỉ email không đúng định dạng (ví dụ: giaovien@gmail.com)');
+    const validationError = validateStaffForm(true);
+    if (validationError) {
+      setFormError(validationError);
+      error(validationError);
       return;
     }
 
     createMutation.mutate({
       fullName: fullName.trim(),
-      phoneNumber: phoneNumber.trim(),
+      phoneNumber: normalizePhoneNumber(phoneNumber),
       email: email.trim(),
       department,
       qualification: qualification.trim() || undefined,
@@ -217,11 +237,17 @@ export const BghStaffManagementPage: React.FC = () => {
   const handleUpdateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStaff) return;
+    const validationError = validateStaffForm(false, editingStaff);
+    if (validationError) {
+      setFormError(validationError);
+      error(validationError);
+      return;
+    }
     updateMutation.mutate({
       id: editingStaff.staffId,
       data: {
         fullName: fullName.trim(),
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: normalizePhoneNumber(phoneNumber),
         email: email.trim() || undefined,
         department,
         qualification: qualification.trim() || undefined,
@@ -495,7 +521,7 @@ export const BghStaffManagementPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleCreateSubmit} noValidate className="p-6 space-y-4">
               <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-emerald-100 flex items-center justify-center shrink-0">
                   <Send className="w-4 h-4 text-emerald-700" />
@@ -652,7 +678,7 @@ export const BghStaffManagementPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleUpdateSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleUpdateSubmit} noValidate className="p-6 space-y-4">
               {formError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />

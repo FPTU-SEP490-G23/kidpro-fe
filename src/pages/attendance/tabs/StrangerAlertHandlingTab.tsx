@@ -205,15 +205,19 @@ export const StrangerAlertHandlingTab: React.FC = () => {
         strangerName: strangerDeclaredName.trim(),
         idCard: cleanId,
         outcome: 'APPROVED'
+      }, {
+        onSuccess: () => {
+          setToastMessage({
+            type: 'success',
+            text: 'Xử lý và lập biên bản cảnh báo an ninh tại cổng trường thành công. Đã mở khóa quyền giao trẻ.'
+          });
+          setSelectedAlert(null);
+          setTimeout(() => setToastMessage(null), 6000);
+        },
+        onError: (err: any) => {
+          setValidationError(err?.response?.data?.message || 'Không thể lưu kết quả xác minh. Vui lòng thử lại.');
+        }
       });
-
-      setToastMessage({
-        type: 'success',
-        text: 'Xử lý và lập biên bản cảnh báo an ninh tại cổng trường thành công. Đã mở khóa quyền giao trẻ.'
-      });
-
-      setSelectedAlert(null);
-      setTimeout(() => setToastMessage(null), 6000);
     } else {
       // DENY HANDOVER: Retain child in classroom safely
       resolveMutation.mutate({
@@ -226,22 +230,26 @@ export const StrangerAlertHandlingTab: React.FC = () => {
         strangerName: strangerDeclaredName.trim(),
         idCard: cleanId,
         outcome: parentCallStatus === 'DENIED' ? 'DENIED' : 'UNREACHABLE'
+      }, {
+        onSuccess: () => {
+          if (parentCallStatus === 'DENIED') {
+            setToastMessage({
+              type: 'error',
+              text: 'Cha mẹ phủ nhận ủy quyền! Giáo viên giữ an toàn cho bé và báo cáo Hiệu trưởng xử lý.'
+            });
+          } else {
+            setToastMessage({
+              type: 'warning',
+              text: 'Không liên lạc được với cha mẹ. Bé tiếp tục được trông giữ an toàn tại lớp.'
+            });
+          }
+          setSelectedAlert(null);
+          setTimeout(() => setToastMessage(null), 7000);
+        },
+        onError: (err: any) => {
+          setValidationError(err?.response?.data?.message || 'Không thể lưu kết quả xác minh. Vui lòng thử lại.');
+        }
       });
-
-      if (parentCallStatus === 'DENIED') {
-        setToastMessage({
-          type: 'error',
-          text: 'Cha mẹ phủ nhận ủy quyền! Giáo viên giữ an toàn cho bé và báo cáo Hiệu trưởng xử lý.'
-        });
-      } else {
-        setToastMessage({
-          type: 'warning',
-          text: 'Không liên lạc được với cha mẹ. Bé tiếp tục được trông giữ an toàn tại lớp.'
-        });
-      }
-
-      setSelectedAlert(null);
-      setTimeout(() => setToastMessage(null), 7000);
     }
   };
 

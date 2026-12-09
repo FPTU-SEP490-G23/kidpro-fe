@@ -198,9 +198,11 @@ export const academicYearApi = {
   },
 
   // Đổi trạng thái niên khóa
-  async updateStatus(id: string, status: string): Promise<AcademicYear> {
+  async updateStatus(id: string, status: string, replaceActive = false): Promise<AcademicYear> {
     try {
-      const res: any = await axiosClient.patch(`/academic-years/${id}/status?status=${status}`);
+      const res: any = await axiosClient.patch(
+        `/academic-years/${id}/status?status=${status}${replaceActive ? '&replaceActive=true' : ''}`
+      );
       const updated = res?.data || res;
       return mapBackendToAcademicYear(updated);
     } catch (err: any) {
