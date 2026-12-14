@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from 'lucide-react';
+import { GLOBAL_TOAST_EVENT, GlobalToastDetail } from '../utils/globalNotifier';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -52,6 +53,16 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     [removeToast]
   );
+
+  // Toasts raised outside React (axios interceptor: offline / timeout / 503)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<GlobalToastDetail>).detail;
+      if (detail?.message) showToast(detail.message, detail.type, detail.duration);
+    };
+    window.addEventListener(GLOBAL_TOAST_EVENT, handler);
+    return () => window.removeEventListener(GLOBAL_TOAST_EVENT, handler);
+  }, [showToast]);
 
   const success = useCallback((msg: string) => showToast(msg, 'success'), [showToast]);
   const error = useCallback((msg: string) => showToast(msg, 'error', 5000), [showToast]);

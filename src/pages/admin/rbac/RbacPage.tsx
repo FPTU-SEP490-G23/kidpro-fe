@@ -9,6 +9,7 @@ import CreateUserModal from './components/CreateUserModal';
 import EditUserModal from './components/EditUserModal';
 import PermissionsMatrixModal from './components/PermissionsMatrixModal';
 import LockUserModal from './components/LockUserModal';
+import { ResponsiveTableContainer } from '../../../components/common/ResponsiveTableContainer';
 import {
   ShieldCheck,
   UserPlus,
@@ -75,13 +76,13 @@ export const RbacPage: React.FC = () => {
   const users: UserAccount[] = userData?.data || [];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 max-w-7xl mx-auto pb-12 min-w-0 w-full">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-800 flex items-center gap-2.5">
             <ShieldCheck className="w-7 h-7 text-[#275A4E]" />
-            <span>Cấu hình Phân quyền Vai trò RBAC</span>
+            <span>Cấu hình Phân quyền theo Vai trò</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Quản trị tài khoản nhân sự trường học, thiết lập ma trận quyền hạn 5 phân hệ và khóa tài khoản
@@ -99,7 +100,7 @@ export const RbacPage: React.FC = () => {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {/* Tìm kiếm */}
         <div className="relative">
           <input
@@ -161,14 +162,15 @@ export const RbacPage: React.FC = () => {
 
       {/* Data Table */}
       <div className="rounded-3xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600">
+        {/* Scrolls horizontally on tablet widths instead of overflowing the page (NFR-21) */}
+        <ResponsiveTableContainer label="Bảng tài khoản và phân quyền (cuộn ngang để xem thêm cột)">
+          <table className="w-full min-w-[960px] text-left text-xs text-slate-600">
             <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] border-b border-slate-200">
               <tr>
                 <th className="px-5 py-4">Nhân sự & Tài khoản</th>
                 <th className="px-4 py-4">Số điện thoại</th>
                 <th className="px-4 py-4">Cơ sở trực thuộc</th>
-                <th className="px-4 py-4">Vai trò RBAC</th>
+                <th className="px-4 py-4">Vai trò</th>
                 <th className="px-4 py-4">Số quyền hạn</th>
                 <th className="px-4 py-4">Trạng thái</th>
                 <th className="px-5 py-4 text-right">Thao tác</th>
@@ -351,7 +353,7 @@ export const RbacPage: React.FC = () => {
               )}
             </tbody>
           </table>
-        </div>
+        </ResponsiveTableContainer>
       </div>
 
       {/* Modal Thêm tài khoản mới */}

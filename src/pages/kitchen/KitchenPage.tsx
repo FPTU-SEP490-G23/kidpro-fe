@@ -26,7 +26,7 @@ interface TabMeta {
 
 const TAB_META: Record<KitchenTabKey, TabMeta> = {
   portions: {
-    title: 'Dashboard Chốt Số Suất Ăn 09:00 AM',
+    title: 'Bảng Chốt Số Suất Ăn 09:00',
     description: 'Chốt sĩ số bán trú thực tế mỗi sáng từ giáo viên để bộ phận bếp định lượng khẩu phần và xuất kho thực phẩm.',
     icon: Clock,
   },

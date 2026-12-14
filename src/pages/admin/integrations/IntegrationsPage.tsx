@@ -103,10 +103,10 @@ export const IntegrationsPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#1E4D40] text-xs font-bold border border-emerald-300">
-              Platform Integrations
+              Tích hợp nền tảng
             </span>
             <span className="text-xs text-slate-400">|</span>
-            <span className="text-xs font-semibold text-slate-500">Super Admin Control</span>
+            <span className="text-xs font-semibold text-slate-500">Quản trị viên hệ thống</span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 mt-1">
             Cấu Hình Dịch Vụ & Tích Hợp Ngoại Vi

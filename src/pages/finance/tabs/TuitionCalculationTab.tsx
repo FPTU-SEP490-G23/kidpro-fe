@@ -646,7 +646,12 @@ export const TuitionCalculationTab: React.FC = () => {
                           Chờ thanh toán
                         </span>
                       )}
-                      {!['PAID', 'OVERPAID', 'PARTIAL', 'UNDERPAID', 'UNPAID'].includes(inv.status) && (
+                      {inv.status === 'DRAFT' && (
+                        <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                          Chờ duyệt
+                        </span>
+                      )}
+                      {!['PAID', 'OVERPAID', 'PARTIAL', 'UNDERPAID', 'UNPAID', 'DRAFT'].includes(inv.status) && (
                         <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">
                           {inv.status}
                         </span>

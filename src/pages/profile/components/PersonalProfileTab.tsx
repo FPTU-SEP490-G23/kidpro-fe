@@ -224,7 +224,7 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
                   {getRoleDisplayName(profile.role)}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">Phân quyền theo chuẩn bảo mật RBAC</p>
+              <p className="text-[11px] text-slate-400">Phân quyền theo vai trò và chuẩn bảo mật</p>
             </div>
 
             {/* Cơ sở / Trường học (Read-only) */}

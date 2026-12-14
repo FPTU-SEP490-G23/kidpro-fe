@@ -128,7 +128,7 @@ export const CreateTenantModal: React.FC<CreateTenantModalProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-800">Khởi tạo Cơ sở Trường Mầm Non Mới</h2>
-              <p className="text-xs text-slate-500">Phân vùng dữ liệu Tenant độc lập cho chi nhánh trường</p>
+              <p className="text-xs text-slate-500">Phân vùng dữ liệu độc lập cho chi nhánh trường</p>
             </div>
           </div>
           <button
@@ -398,7 +398,7 @@ export const CreateTenantModal: React.FC<CreateTenantModalProps> = ({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-[#78C2AD]" />
-                  <span>Đang khởi tạo Tenant...</span>
+                  <span>Đang khởi tạo trường...</span>
                 </>
               ) : (
                 <>

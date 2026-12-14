@@ -494,6 +494,10 @@ export const InvoiceIssuanceTab: React.FC = () => {
                             <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700">
                               Nộp thiếu
                             </span>
+                          ) : inv.status === 'DRAFT' ? (
+                            <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600">
+                              Chờ duyệt
+                            </span>
                           ) : checkIsOverdue(inv) ? (
                             <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
                               Nợ quá hạn

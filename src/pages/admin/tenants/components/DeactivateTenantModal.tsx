@@ -59,7 +59,7 @@ export const DeactivateTenantModal: React.FC<DeactivateTenantModalProps> = ({
               <h2 className="text-base font-bold text-rose-900">
                 Tạm dừng Hoạt động Trường học
               </h2>
-              <p className="text-xs text-rose-700 mt-0.5">Xác nhận tạm dừng phân vùng Tenant</p>
+              <p className="text-xs text-rose-700 mt-0.5">Xác nhận tạm dừng phân vùng dữ liệu trường</p>
             </div>
           </div>
           <button

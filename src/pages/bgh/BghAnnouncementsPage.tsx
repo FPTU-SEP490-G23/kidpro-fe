@@ -31,6 +31,8 @@ export const BghAnnouncementsPage: React.FC = () => {
   const [search, setSearch] = useState<string>('');
   const [selectedAudience, setSelectedAudience] = useState<string>('ALL');
   const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
+  // Lỗi kiểm tra dữ liệu hiển thị ngay trong modal, cạnh từng trường (không đẩy ra banner phía sau lớp phủ)
+  const [formErrors, setFormErrors] = useState<{ title?: string; content?: string; attachment?: string; submit?: string }>({});
 
   // Modal create announcement
   const [showModal, setShowModal] = useState<boolean>(false);
@@ -78,12 +80,10 @@ export const BghAnnouncementsPage: React.FC = () => {
     // Tệp đính kèm tối đa 20MB
     const MAX_SIZE = 20 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
-      setToastMsg({
-        type: 'error',
-        text: `Tệp "${file.name}" vượt quá dung lượng tối đa cho phép (20MB).`
-      });
+      setFormErrors((prev) => ({ ...prev, attachment: `Tệp "${file.name}" vượt quá dung lượng tối đa cho phép (20MB). Vui lòng chọn tệp nhỏ hơn.` }));
       return;
     }
+    setFormErrors((prev) => ({ ...prev, attachment: undefined }));
 
     setAttachedFile(file);
     setFormData((prev) => ({
@@ -153,32 +153,24 @@ export const BghAnnouncementsPage: React.FC = () => {
   };
 
   const handleCreate = async () => {
+    const errors: { title?: string; content?: string; attachment?: string } = {};
     // Tiêu đề bắt buộc
     if (!formData.title || !formData.title.trim()) {
-      setToastMsg({
-        type: 'warning',
-        text: 'Vui lòng nhập tiêu đề thông báo.'
-      });
-      return;
+      errors.title = 'Vui lòng nhập tiêu đề thông báo.';
     }
-
     // Nội dung bắt buộc
     if (!formData.content || !formData.content.trim()) {
-      setToastMsg({
-        type: 'warning',
-        text: 'Vui lòng nhập nội dung chi tiết thông báo.'
-      });
-      return;
+      errors.content = 'Vui lòng nhập nội dung chi tiết thông báo.';
     }
-
     // Tệp đính kèm tối đa 20MB
     if (formData.attachmentSize && formData.attachmentSize > 20 * 1024 * 1024) {
-      setToastMsg({
-        type: 'error',
-        text: 'Tệp đính kèm vượt quá dung lượng tối đa cho phép (20MB).'
-      });
+      errors.attachment = 'Tệp đính kèm vượt quá dung lượng tối đa cho phép (20MB). Vui lòng chọn tệp nhỏ hơn.';
+    }
+    if (errors.title || errors.content || errors.attachment) {
+      setFormErrors(errors);
       return;
     }
+    setFormErrors({});
 
     try {
       setSubmitting(true);
@@ -221,9 +213,9 @@ export const BghAnnouncementsPage: React.FC = () => {
       await fetchAnnouncements();
     } catch (err: any) {
       console.error('Lỗi khi đăng thông báo:', err);
-      setToastMsg({
-        type: 'error',
-        text: err.response?.data?.message || err?.message || 'Có lỗi xảy ra khi tạo thông báo.'
+      // Modal vẫn mở: hiển thị lỗi ngay trong modal
+      setFormErrors({
+        submit: err.response?.data?.message || err?.message || 'Có lỗi xảy ra khi tạo thông báo.'
       });
     } finally {
       setSubmitting(false);
@@ -344,7 +336,7 @@ export const BghAnnouncementsPage: React.FC = () => {
           {/* NÚT PHÁT THÔNG BÁO MỚI (MÀU CHUẨN THƯƠNG HIỆU, CHỮ TRẮNG NỀN XANH RÕ RÀNG) */}
           <button
             type="button"
-            onClick={() => setShowModal(true)}
+            onClick={() => { setFormErrors({}); setShowModal(true); }}
             className="flex items-center space-x-2 bg-[#275A4E] hover:bg-[#1E4D40] text-white px-5 py-2.5 rounded-xl font-bold shadow-sm hover:shadow transition cursor-pointer active:scale-95"
           >
             <Plus className="w-4 h-4" />
@@ -500,9 +492,17 @@ export const BghAnnouncementsPage: React.FC = () => {
                   type="text"
                   placeholder="Ví dụ: Kế hoạch tổ chức Ngày hội Trải nghiệm Khoa học nhí 2026..."
                   value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#275A4E] focus:outline-none"
+                  onChange={(e) => {
+                    setFormData({ ...formData, title: e.target.value });
+                    if (formErrors.title) setFormErrors((prev) => ({ ...prev, title: undefined }));
+                  }}
+                  aria-invalid={Boolean(formErrors.title)}
+                  aria-describedby={formErrors.title ? 'ann-title-error' : undefined}
+                  className={`w-full px-4 py-2.5 border rounded-xl text-sm focus:ring-2 focus:ring-[#275A4E] focus:outline-none ${formErrors.title ? 'border-rose-500 bg-rose-50/40' : 'border-gray-200'}`}
                 />
+                {formErrors.title && (
+                  <p id="ann-title-error" role="alert" className="mt-1 text-xs font-medium text-rose-600">{formErrors.title}</p>
+                )}
               </div>
 
               {/* Đối tượng tiếp nhận */}
@@ -530,9 +530,17 @@ export const BghAnnouncementsPage: React.FC = () => {
                   rows={5}
                   placeholder="Nhập nội dung đầy đủ của thông báo gửi tới nhà trường..."
                   value={formData.content}
-                  onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#275A4E] focus:outline-none"
+                  onChange={(e) => {
+                    setFormData({ ...formData, content: e.target.value });
+                    if (formErrors.content) setFormErrors((prev) => ({ ...prev, content: undefined }));
+                  }}
+                  aria-invalid={Boolean(formErrors.content)}
+                  aria-describedby={formErrors.content ? 'ann-content-error' : undefined}
+                  className={`w-full px-4 py-2.5 border rounded-xl text-sm focus:ring-2 focus:ring-[#275A4E] focus:outline-none ${formErrors.content ? 'border-rose-500 bg-rose-50/40' : 'border-gray-200'}`}
                 />
+                {formErrors.content && (
+                  <p id="ann-content-error" role="alert" className="mt-1 text-xs font-medium text-rose-600">{formErrors.content}</p>
+                )}
               </div>
 
               {/* VÙNG KÉO THẢ TỆP ĐÍNH KÈM (DRAG & DROP FILE ZONE) */}
@@ -600,7 +608,16 @@ export const BghAnnouncementsPage: React.FC = () => {
                     </p>
                   </div>
                 )}
+                {formErrors.attachment && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{formErrors.attachment}</p>
+                )}
               </div>
+
+              {formErrors.submit && (
+                <div role="alert" className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-sm font-medium text-rose-700">
+                  {formErrors.submit}
+                </div>
+              )}
             </div>
 
             {/* Modal Actions */}

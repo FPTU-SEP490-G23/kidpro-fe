@@ -172,7 +172,7 @@ export const normalizeRole = (rawRole?: string | null): UserRole => {
 export const getRoleDisplayName = (role?: UserRole | string | null): string => {
   const normalized = normalizeRole(role);
   const map: Record<UserRole, string> = {
-    SYSTEM_ADMIN: 'Quản trị viên hệ thống (Super Admin)',
+    SYSTEM_ADMIN: 'Quản trị viên hệ thống',
     BGH: 'Ban Giám Hiệu (Hiệu trưởng)',
     GIAO_VU: 'Cán bộ Giáo vụ',
     KE_TOAN: 'Kế toán & Học phí',
@@ -186,7 +186,7 @@ export const getRoleDisplayName = (role?: UserRole | string | null): string => {
 export const getRoleDescription = (role?: UserRole | string | null): string => {
   const normalized = normalizeRole(role);
   const map: Record<UserRole, string> = {
-    SYSTEM_ADMIN: 'Quản trị hệ thống, đa trường học, phân quyền RBAC & giám sát nền tảng',
+    SYSTEM_ADMIN: 'Quản trị hệ thống, đa trường học, phân quyền & giám sát nền tảng',
     BGH: 'Điều hành toàn trường, chỉ đạo học vụ & giám sát an ninh học đường',
     GIAO_VU: 'Tiếp nhận học sinh, thời khóa biểu, duyệt giáo án & báo cáo MoET',
     KE_TOAN: 'Quản lý biểu phí, phát hành hóa đơn & quyết toán bán trú',

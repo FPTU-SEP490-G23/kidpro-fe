@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   FileSpreadsheet,
@@ -17,6 +17,7 @@ import {
   Award,
 } from 'lucide-react';
 import { academicApi } from '../../../api/academicApi';
+import { useAuth } from '../../../contexts/AuthContext';
 import { ClassEntity, Student } from '../../../types/classroom.types';
 import {
   MoetAttendanceSymbol,
@@ -26,32 +27,130 @@ import {
 
 // System Messages
 const MSG_275 = 'Đã xuất sổ điểm danh mẫu Bộ GD&ĐT thành công.';
-const MSG_276 = 'Không thể tạo sổ: Còn thiếu dữ liệu điểm danh ngày {dates}. Vui lòng chốt sổ đầy đủ trước khi xuất.';
 const MSG_022 = 'Bạn không có quyền truy cập dữ liệu của cơ sở trường này.';
 const MSG_004 = 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng.';
 
+// Ánh xạ trạng thái điểm danh đã lưu trên máy chủ sang ký hiệu sổ điểm danh mẫu Bộ GD&ĐT
+const mapStatusToMoetSymbol = (raw?: string | null): MoetAttendanceSymbol => {
+  if (!raw) return '-';
+  const v = String(raw).trim();
+  if (['x', 'p', 'k', 'a', '/', '-'].includes(v)) return v as MoetAttendanceSymbol;
+  switch (v.toUpperCase()) {
+    case 'PRESENT':
+    case 'LATE':
+    case 'CO_MAT':
+    case 'DI_MUON':
+      return 'x';
+    case 'ABSENT_WITH_LEAVE':
+    case 'ABSENT_PERMITTED':
+    case 'ON_LEAVE':
+    case 'NGHI_PHEP':
+      return 'p';
+    case 'ABSENT_WITHOUT_LEAVE':
+    case 'ABSENT_UNPERMITTED':
+    case 'ABSENT':
+    case 'VANG_MAT':
+      return 'k';
+    default:
+      return '-';
+  }
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const toIsoDate = (y: number, m: number, d: number) => `${y}-${pad2(m)}-${pad2(d)}`;
+const todayIso = () => {
+  const now = new Date();
+  return toIsoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+};
+const formatDob = (dob?: string | null) => {
+  if (!dob) return '—';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dob);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : dob;
+};
+const unwrapList = (res: any): any[] => {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.data)) return res.data;
+  if (Array.isArray(res?.data?.content)) return res.data.content;
+  if (Array.isArray(res?.content)) return res.content;
+  return [];
+};
+
+/** Chạy các tác vụ bất đồng bộ với số luồng song song giới hạn. */
+async function runWithConcurrency<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+// Ghi nhớ trong phiên: máy chủ chưa có báo cáo tổng hợp MoET (404) -> không gọi lại, dùng điểm danh từng ngày
+let moetSummaryEndpointMissing = false;
+
+interface RawDayRecord {
+  studentId: string;
+  studentName?: string;
+  studentCode?: string;
+  status?: string | null;
+}
+
 export const MoetAttendanceReportTab: React.FC = () => {
+  const { user } = useAuth();
+  const now = new Date();
   // Filters
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState('2026-2027');
-  const [selectedMonth, setSelectedMonth] = useState<number>(10);
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState(
+    now.getMonth() + 1 >= 8 ? `${now.getFullYear()}-${now.getFullYear() + 1}` : `${now.getFullYear() - 1}-${now.getFullYear()}`
+  );
+  const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth() + 1);
+  const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [isExportAllClassesZip, setIsExportAllClassesZip] = useState<boolean>(false);
 
   // Report state
   const [reportData, setReportData] = useState<MoetAttendanceReportData | null>(null);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error' | 'warning';
     message: string;
   } | null>(null);
+  const requestSeq = useRef(0);
+  // TC-PERF-010: gọi sẵn sổ điểm danh MoET song song với danh sách học sinh (không chờ nối tiếp)
+  const moetPrefetch = useRef(new Map<string, Promise<any>>());
+  const moetKey = (classId: string, month: number, year: number) => `${classId}|${month}|${year}`;
+  const prefetchMoetReport = (classId: string, month: number, year: number) => {
+    const key = moetKey(classId, month, year);
+    if (!moetPrefetch.current.has(key)) {
+      const p = academicApi.getMoetAttendanceReport({ classId, month, year });
+      p.catch(() => undefined); // lỗi được xử lý khi dùng kết quả
+      moetPrefetch.current.set(key, p);
+    }
+  };
+  const takeMoetReport = (classId: string, month: number, year: number) => {
+    const key = moetKey(classId, month, year);
+    const p = moetPrefetch.current.get(key) ?? academicApi.getMoetAttendanceReport({ classId, month, year });
+    moetPrefetch.current.delete(key); // lần sau luôn lấy dữ liệu mới
+    return p;
+  };
 
   // 1. Tải danh sách lớp
   const { data: classesData = [], isLoading: isLoadingClasses } = useQuery<ClassEntity[]>({
-    queryKey: ['classes'],
+    queryKey: ['moet-report-classes'],
     queryFn: async () => {
-      const res = await academicApi.getClasses();
-      return res.data;
+      const res: any = await academicApi.getClasses();
+      // API trả về mảng trực tiếp hoặc bọc trong { data } – chuẩn hóa id / tên lớp
+      return unwrapList(res).map((c: any) => ({
+        ...c,
+        id: String(c.id ?? c.classId),
+        name: c.name ?? c.className ?? '',
+        teacherName: c.teacherName ?? c.homeroomTeacherName,
+        ageGroup: c.ageGroup ?? c.gradeLevelName,
+      }));
     },
   });
 
@@ -62,13 +161,13 @@ export const MoetAttendanceReportTab: React.FC = () => {
     }
   }, [classesData, selectedClassId]);
 
-  // 2. Tải danh sách học sinh theo lớp
-  const { data: studentsData = [] } = useQuery<Student[]>({
+  // 2. Tải danh sách học sinh theo lớp (bổ sung ngày sinh / ngày nhập học cho sổ)
+  const { data: studentsData = [], isLoading: isLoadingStudents } = useQuery<Student[]>({
     queryKey: ['students', selectedClassId],
     queryFn: async () => {
       if (!selectedClassId) return [];
       const res = await academicApi.getStudents({ classId: selectedClassId });
-      return res.data;
+      return unwrapList(res);
     },
     enabled: !!selectedClassId,
   });
@@ -87,101 +186,214 @@ export const MoetAttendanceReportTab: React.FC = () => {
     return workingDays;
   };
 
-  // Tổng hợp dữ liệu sổ điểm danh
-  const generateMoetReport = () => {
-    setIsGenerating(true);
-    setFeedback(null);
-
-    const workingDays = getWorkingDaysInMonth(selectedMonth, selectedYear);
-    const selectedClass = classesData.find((c) => c.id === selectedClassId);
-
-    // Dữ liệu học sinh từ database
-    const studentsToUse = studentsData;
-
-    // Mô phỏng tạo ma trận pivot ngày công chuẩn Bộ GD&ĐT
-    const matrixRows: MoetStudentAttendanceRow[] = studentsToUse.map((stu, sIdx) => {
-      const daysMap: Record<number, MoetAttendanceSymbol> = {};
-      let totalSchoolDays = 0;
-      let totalExcusedAbsence = 0;
-      let totalUnexcusedAbsence = 0;
-      let totalMealDays = 0;
-
-      // Xác định ngày bắt đầu đi học (để gán gạch chéo '/')
-      const enrollDay = stu.enrollmentDate?.startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`)
-        ? parseInt(stu.enrollmentDate.split('-')[2], 10)
-        : 1;
-
-      workingDays.forEach((d) => {
-        if (d < enrollDay) {
-          // Trẻ vào giữa tháng -> gạch chéo '/'
-          daysMap[d] = '/';
-        } else if ((sIdx + d) % 19 === 0) {
-          // Nghỉ không phép
-          daysMap[d] = 'k';
-          totalUnexcusedAbsence++;
-        } else if ((sIdx + d) % 11 === 0) {
-          // Nghỉ có phép
-          daysMap[d] = 'p';
-          totalExcusedAbsence++;
-        } else {
-          // Có mặt và ăn bán trú
-          daysMap[d] = 'x';
-          totalSchoolDays++;
-          totalMealDays++;
-        }
-      });
-
-      const totalActiveDays = totalSchoolDays + totalExcusedAbsence + totalUnexcusedAbsence;
-      const rate = totalActiveDays > 0 ? Math.round((totalSchoolDays / totalActiveDays) * 100) : 100;
-
-      return {
-        studentId: stu.id,
-        studentName: stu.fullName,
-        studentCode: `HS-2026-${String(sIdx + 1).padStart(3, '0')}`,
-        dateOfBirth: stu.dateOfBirth || '01/01/2023',
-        gender: stu.gender || 'Nam',
-        enrollmentDate: stu.enrollmentDate,
-        days: daysMap,
-        totalSchoolDays,
-        totalExcusedAbsence,
-        totalUnexcusedAbsence,
-        totalMealDays,
-        attendanceRate: rate,
-      };
-    });
-
-    const generated: MoetAttendanceReportData = {
-      schoolName: 'TRƯỜNG MẦM NON HOA HƯỚNG DƯƠNG (KIDPRO ECOSYSTEM)',
-      districtName: 'PHÒNG GIÁO DỤC VÀ ĐÀO TẠO QUẬN CẦU GIẤY - HÀ NỘI',
-      classId: selectedClassId,
-      className: selectedClass?.name || 'Lớp Mầm 1 (3-4 Tuổi)',
-      academicYear: selectedAcademicYear,
-      month: selectedMonth,
-      year: selectedYear,
-      workingDays,
-      students: matrixRows,
-      teacherSignature: selectedClass?.teacherName || 'Cô Bùi Thị Mai',
-      principalDigitalStamp: 'Hiệu trưởng: TS. Nguyễn Thu Hà (Ký số điện tử SHA-256)',
-      isFinalized: true,
+  /**
+   * Lấy dữ liệu điểm danh THẬT đã lưu trên máy chủ cho lớp / tháng:
+   * 1) GET /api/academic/reports/attendance-moet (báo cáo tổng hợp của máy chủ);
+   * 2) nếu máy chủ chưa cung cấp báo cáo tổng hợp (404) thì đọc điểm danh đã lưu từng ngày làm việc
+   *    qua GET /api/attendance?classId=&date= (chỉ các ngày đã qua).
+   * Trả về: studentId -> (ngày -> trạng thái gốc).
+   */
+  const fetchStoredAttendance = async (
+    classId: string,
+    month: number,
+    year: number,
+    workingDays: number[]
+  ): Promise<{ byStudent: Map<string, { info: RawDayRecord; days: Record<number, string | null> }>; recordedDays: Set<number> }> => {
+    const byStudent = new Map<string, { info: RawDayRecord; days: Record<number, string | null> }>();
+    const recordedDays = new Set<number>();
+    const put = (rec: RawDayRecord, day: number, status: string | null | undefined) => {
+      if (!rec.studentId) return;
+      const entry = byStudent.get(rec.studentId) || { info: rec, days: {} };
+      entry.days[day] = status ?? null;
+      byStudent.set(rec.studentId, entry);
+      if (status) recordedDays.add(day);
     };
 
-    setReportData(generated);
-    setIsGenerating(false);
-    setFeedback({
-      type: 'success',
-      message: `Đã tổng hợp ma trận điểm danh Tháng ${selectedMonth}/${selectedYear} theo mẫu chuẩn Bộ GD&ĐT thành công.`,
+    if (!moetSummaryEndpointMissing) try {
+      const res: any = await takeMoetReport(classId, month, year);
+      const payload = res?.data ?? res;
+      const rows: any[] = Array.isArray(payload?.students)
+        ? payload.students
+        : Array.isArray(payload?.rows)
+        ? payload.rows
+        : unwrapList(payload);
+      rows.forEach((row: any) => {
+        const info: RawDayRecord = {
+          studentId: String(row.studentId ?? row.id ?? ''),
+          studentName: row.studentName ?? row.fullName,
+          studentCode: row.studentCode,
+        };
+        if (!byStudent.has(info.studentId)) byStudent.set(info.studentId, { info, days: {} });
+        if (row.days && typeof row.days === 'object') {
+          Object.entries(row.days).forEach(([k, v]) => {
+            const day = /^\d{4}-\d{2}-\d{2}/.test(k) ? Number(k.slice(8, 10)) : Number(k);
+            if (day) put(info, day, (v as any)?.status ?? (v as any));
+          });
+        }
+        const list: any[] = row.attendances || row.records || row.dailyRecords || [];
+        list.forEach((a: any) => {
+          const day = a.date ? Number(String(a.date).slice(8, 10)) : Number(a.day);
+          if (day) put(info, day, a.status ?? a.symbol);
+        });
+      });
+      return { byStudent, recordedDays };
+    } catch (err: any) {
+      if (err?.response?.status !== 404) throw err;
+      moetSummaryEndpointMissing = true;
+    }
+
+    // Phương án dự phòng: đọc điểm danh đã lưu theo từng ngày làm việc đã qua trong tháng
+    const today = todayIso();
+    const pastDays = workingDays.filter((d) => toIsoDate(year, month, d) <= today);
+    const perDay = await runWithConcurrency(pastDays, 6, async (d) => {
+      const res: any = await academicApi.getClassAttendanceByDate({ classId, date: toIsoDate(year, month, d) });
+      return { day: d, list: unwrapList(res) };
     });
+    perDay.forEach(({ day, list }) => {
+      list
+        .filter((a: any) => !a.classId || a.classId === classId)
+        .forEach((a: any) =>
+          put({ studentId: String(a.studentId), studentName: a.studentName, studentCode: a.studentCode }, day, a.status)
+        );
+    });
+    return { byStudent, recordedDays };
+  };
+
+  // Tổng hợp dữ liệu sổ điểm danh từ dữ liệu điểm danh đã lưu
+  const generateMoetReport = async () => {
+    if (!selectedClassId) return;
+    const seq = ++requestSeq.current;
+    setIsGenerating(true);
+    setLoadError(null);
+    setFeedback(null);
+
+    const month = selectedMonth;
+    const year = selectedYear;
+    const workingDays = getWorkingDaysInMonth(month, year);
+    const selectedClass = classesData.find((c) => c.id === selectedClassId);
+
+    try {
+      const { byStudent, recordedDays } = await fetchStoredAttendance(selectedClassId, month, year, workingDays);
+      if (seq !== requestSeq.current) return; // đã đổi lớp / tháng trong lúc tải
+
+      // Danh sách học sinh: theo hồ sơ lớp, bổ sung học sinh có dữ liệu điểm danh trong tháng
+      const studentInfo = new Map<string, Student>();
+      studentsData.forEach((s) => studentInfo.set(String(s.id), s));
+      const ids: string[] = [...studentsData.map((s) => String(s.id))];
+      byStudent.forEach((_, id) => {
+        if (!ids.includes(id)) ids.push(id);
+      });
+
+      const today = todayIso();
+      const matrixRows: MoetStudentAttendanceRow[] = ids.map((id) => {
+        const stu = studentInfo.get(id);
+        const stored = byStudent.get(id);
+        const daysMap: Record<number, MoetAttendanceSymbol> = {};
+        let totalSchoolDays = 0;
+        let totalExcusedAbsence = 0;
+        let totalUnexcusedAbsence = 0;
+        const enrollIso = stu?.enrollmentDate ? String(stu.enrollmentDate).slice(0, 10) : null;
+
+        workingDays.forEach((d) => {
+          const iso = toIsoDate(year, month, d);
+          let sym = mapStatusToMoetSymbol(stored?.days[d]);
+          if (sym === '-' && enrollIso && iso < enrollIso) sym = '/';
+          if (sym === '-' && iso > today) sym = '-';
+          daysMap[d] = sym;
+          if (sym === 'x') totalSchoolDays++;
+          else if (sym === 'p') totalExcusedAbsence++;
+          else if (sym === 'k') totalUnexcusedAbsence++;
+        });
+
+        const totalActiveDays = totalSchoolDays + totalExcusedAbsence + totalUnexcusedAbsence;
+        const rate = totalActiveDays > 0 ? Math.round((totalSchoolDays / totalActiveDays) * 100) : 0;
+
+        return {
+          studentId: id,
+          studentName: stu?.fullName || stored?.info.studentName || '—',
+          studentCode: stored?.info.studentCode || (stu as any)?.studentCode || '',
+          dateOfBirth: formatDob(stu?.dateOfBirth),
+          gender: stu?.gender || '',
+          enrollmentDate: stu?.enrollmentDate,
+          days: daysMap,
+          totalSchoolDays,
+          totalExcusedAbsence,
+          totalUnexcusedAbsence,
+          totalMealDays: totalSchoolDays,
+          attendanceRate: rate,
+        };
+      });
+
+      // Ngày làm việc đã qua nhưng chưa có bản ghi điểm danh nào
+      const missingDates = workingDays
+        .filter((d) => toIsoDate(year, month, d) <= today && !recordedDays.has(d))
+        .map((d) => `${pad2(d)}/${pad2(month)}`);
+
+      const generated: MoetAttendanceReportData = {
+        schoolName: (user?.schoolName || 'TRƯỜNG MẦM NON').toUpperCase(),
+        districtName: 'PHÒNG GIÁO DỤC VÀ ĐÀO TẠO',
+        classId: selectedClassId,
+        className: selectedClass?.name || '',
+        academicYear: selectedAcademicYear,
+        month,
+        year,
+        workingDays,
+        students: matrixRows,
+        teacherSignature: selectedClass?.teacherName || '',
+        missingAttendanceDates: missingDates,
+        isFinalized: missingDates.length === 0,
+      };
+
+      setReportData(generated);
+      if (matrixRows.length > 0 && recordedDays.size === 0) {
+        setFeedback({
+          type: 'warning',
+          message: `Lớp ${generated.className} chưa có dữ liệu điểm danh nào được lưu trong Tháng ${month}/${year}.`,
+        });
+      } else if (missingDates.length > 0) {
+        setFeedback({
+          type: 'warning',
+          message: `Đã tải sổ điểm danh Tháng ${month}/${year} từ dữ liệu đã lưu. Chưa có dữ liệu điểm danh các ngày: ${missingDates.join(', ')} (ô hiển thị "-").`,
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: `Đã tải sổ điểm danh Tháng ${month}/${year} từ dữ liệu điểm danh đã lưu.`,
+        });
+      }
+    } catch (err: any) {
+      if (seq !== requestSeq.current) return;
+      const status = err?.response?.status;
+      setReportData(null);
+      setLoadError(
+        status === 403
+          ? MSG_022
+          : !err?.response
+          ? MSG_004
+          : err?.response?.data?.message || 'Không tải được dữ liệu điểm danh của lớp. Vui lòng thử lại.'
+      );
+    } finally {
+      if (seq === requestSeq.current) setIsGenerating(false);
+    }
   };
 
   useEffect(() => {
-    if (selectedClassId) {
+    if (selectedClassId && !moetSummaryEndpointMissing) {
+      prefetchMoetReport(selectedClassId, selectedMonth, selectedYear);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedClassId, selectedMonth, selectedYear]);
+
+  useEffect(() => {
+    if (selectedClassId && !isLoadingStudents) {
       generateMoetReport();
     }
-  }, [selectedClassId, selectedMonth, selectedYear]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedClassId, selectedMonth, selectedYear, isLoadingStudents]);
 
   // Xuất file Excel chuẩn Bộ GD&ĐT (.xlsx tương thích dạng XML Spreadsheet)
   const handleExportExcel = () => {
-    if (!reportData) return;
+    if (!reportData || isGenerating) return;
 
     try {
       const workingDays = reportData.workingDays;
@@ -225,7 +437,7 @@ export const MoetAttendanceReportTab: React.FC = () => {
     <Cell><Data ss:Type="String">${s.dateOfBirth}</Data></Cell>`;
 
         workingDays.forEach((d) => {
-          xmlContent += `<Cell><Data ss:Type="String">${s.days[d] || 'x'}</Data></Cell>`;
+          xmlContent += `<Cell><Data ss:Type="String">${s.days[d] || '-'}</Data></Cell>`;
         });
 
         xmlContent += `
@@ -400,7 +612,7 @@ export const MoetAttendanceReportTab: React.FC = () => {
           <div className="flex flex-col justify-end">
             <button
               onClick={generateMoetReport}
-              disabled={isGenerating}
+              disabled={isGenerating || !selectedClassId}
               className="w-full h-11 rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 shadow-md shadow-[#275A4E]/20 cursor-pointer"
             >
               <RotateCcw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
@@ -428,6 +640,9 @@ export const MoetAttendanceReportTab: React.FC = () => {
             <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-500 bg-slate-200 px-2 py-0.5 rounded border border-slate-300">
               /: Chưa nhập học
             </span>
+            <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-300">
+              -: Chưa có dữ liệu điểm danh
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -444,8 +659,28 @@ export const MoetAttendanceReportTab: React.FC = () => {
         </div>
       </div>
 
+      {/* Trạng thái tải / lỗi khi đọc dữ liệu điểm danh đã lưu */}
+      {isGenerating && (
+        <div role="status" className="p-6 bg-white rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-sm text-slate-600">
+          <RotateCcw className="w-5 h-5 animate-spin text-[#275A4E]" />
+          <span>Đang tải dữ liệu điểm danh đã lưu của lớp...</span>
+        </div>
+      )}
+      {!isGenerating && loadError && (
+        <div role="alert" className="p-4 rounded-xl flex items-start gap-3 border bg-rose-50 border-rose-200 text-rose-900">
+          <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <div className="flex-1 text-xs sm:text-sm leading-relaxed">{loadError}</div>
+          <button
+            onClick={generateMoetReport}
+            className="px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-700 text-xs font-bold cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       {/* Bản Xem Trước Sổ Điểm Danh Chuẩn Mẫu (Pivot Matrix Table) */}
-      {reportData && (
+      {!isGenerating && reportData && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           {/* Header Báo Cáo Hành Chính Bộ GD&ĐT */}
           <div className="p-6 border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white text-center space-y-1">
@@ -531,7 +766,7 @@ export const MoetAttendanceReportTab: React.FC = () => {
 
                     {/* Các ngày công */}
                     {reportData.workingDays.map((d) => {
-                      const sym = student.days[d] || 'x';
+                      const sym = student.days[d] || '-';
                       return (
                         <td
                           key={d}
@@ -544,6 +779,8 @@ export const MoetAttendanceReportTab: React.FC = () => {
                               ? 'text-rose-700 bg-rose-50/40'
                               : sym === '/'
                               ? 'text-slate-400 bg-slate-100/50'
+                              : sym === '-'
+                              ? 'text-slate-300'
                               : 'text-amber-700'
                           }`}
                         >
@@ -587,7 +824,7 @@ export const MoetAttendanceReportTab: React.FC = () => {
                 </span>
                 <div>
                   <div className="font-bold text-[#1E4D40] text-sm">
-                    {reportData.teacherSignature}
+                    {reportData.teacherSignature || '(Ký, ghi rõ họ tên)'}
                   </div>
                   <span className="text-slate-400 text-[11px] block mt-0.5">
                     Đã kiểm tra đối soát
@@ -601,36 +838,22 @@ export const MoetAttendanceReportTab: React.FC = () => {
                 </span>
                 <div>
                   <div className="font-bold text-[#1E4D40] text-sm">
-                    Thầy Trần Quang Vinh
+                    {user?.fullName || '(Ký, ghi rõ họ tên)'}
                   </div>
-                  <span className="text-slate-400 text-[11px] block mt-0.5">
-                    Đã xác nhận sổ sách
-                  </span>
                 </div>
               </div>
 
               <div className="space-y-8">
                 <div>
                   <span className="text-[11px] text-slate-500 italic block">
-                    Hà Nội, ngày 31 tháng {reportData.month} năm {reportData.year}
+                    Ngày {new Date(reportData.year, reportData.month, 0).getDate()} tháng {reportData.month} năm {reportData.year}
                   </span>
                   <span className="font-bold text-slate-800 block uppercase mt-1">
                     Hiệu Trưởng Trường Mầm Non
                   </span>
                 </div>
 
-                <div className="p-3 bg-white rounded-xl border border-emerald-300 shadow-2xs inline-block text-left space-y-1">
-                  <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-[11px]">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>CHỮ KÝ SỐ ĐIỆN TỬ HỢP CHUẨN</span>
-                  </div>
-                  <p className="text-[10px] text-slate-600">
-                    Ký bởi: TS. Nguyễn Thu Hà • Hiệu trưởng
-                  </p>
-                  <p className="text-[9px] text-slate-400 font-mono">
-                    SHA-256: 7f8a9b2c3d4e5f60...8a1b
-                  </p>
-                </div>
+                <span className="text-slate-400 text-[11px] block">(Ký, ghi rõ họ tên, đóng dấu)</span>
               </div>
             </div>
           </div>

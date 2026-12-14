@@ -19,7 +19,7 @@ export const NotFoundPage: React.FC = () => {
         className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-100 hover:bg-indigo-700 transition"
       >
         <Home className="h-4 w-4" />
-        <span>Về trang chủ Dashboard</span>
+        <span>Về trang chủ</span>
       </button>
     </div>
   );

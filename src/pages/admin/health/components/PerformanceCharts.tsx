@@ -49,7 +49,7 @@ export const PerformanceCharts: React.FC<PerformanceChartsProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800">Độ Trễ Phản Hồi Toàn Hệ Thống (24h)</h3>
-              <p className="text-xs text-slate-500">Mức biến thiên Response Latency (ms)</p>
+              <p className="text-xs text-slate-500">Mức biến thiên thời gian phản hồi (ms)</p>
             </div>
           </div>
 

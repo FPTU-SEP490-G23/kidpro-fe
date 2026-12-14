@@ -12,6 +12,16 @@ interface State {
   error: Error | null;
 }
 
+// Errors thrown when a lazily loaded JS chunk cannot be downloaded (typically offline
+// or right after a redeploy). Shown with a friendly connection/retry message (NFR-16).
+const isChunkLoadError = (error: Error | null): boolean => {
+  if (!error) return false;
+  const text = `${error.name} ${error.message}`;
+  return /ChunkLoadError|Loading chunk [\w-]+ failed|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(
+    text
+  );
+};
+
 export class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
@@ -37,6 +47,15 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      const isNetworkIssue =
+        isChunkLoadError(this.state.error) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+      const title = isNetworkIssue
+        ? 'Không tải được trang do mất kết nối mạng'
+        : this.props.fallbackTitle || 'Đã xảy ra sự cố khi tải phân hệ';
+      const message = isNetworkIssue
+        ? 'Không có kết nối mạng hoặc kết nối không ổn định. Vui lòng kiểm tra kết nối rồi bấm "Tải Lại Phân Hệ" để thử lại.'
+        : this.props.fallbackMessage ||
+          'Hệ thống đang gặp gián đoạn tạm thời khi kết nối dữ liệu. Vui lòng thử tải lại trang hoặc quay về trang chủ làm việc.';
       return (
         <div className="min-h-[360px] p-6 sm:p-10 flex flex-col items-center justify-center text-center font-['Plus_Jakarta_Sans'] bg-white rounded-3xl border border-slate-200/80 shadow-xs my-4">
           <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mb-4 shadow-2xs">
@@ -44,12 +63,11 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
 
           <h2 className="text-xl sm:text-2xl font-bold text-[#1E4D40]">
-            {this.props.fallbackTitle || 'Đã xảy ra sự cố khi tải phân hệ'}
+            {title}
           </h2>
 
           <p className="text-sm text-slate-500 max-w-md mt-2 leading-relaxed">
-            {this.props.fallbackMessage ||
-              'Hệ thống đang gặp gián đoạn tạm thời khi kết nối dữ liệu. Vui lòng thử tải lại trang hoặc quay về trang chủ làm việc.'}
+            {message}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
@@ -72,7 +90,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
           <div className="mt-8 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-400">
             <ShieldAlert className="w-3.5 h-3.5 text-slate-400" />
-            <span>KIDPRO Kindergarten Safety &amp; Uptime Protocol</span>
+            <span>KIDPRO – Hệ thống quản lý mầm non an toàn</span>
           </div>
         </div>
       );

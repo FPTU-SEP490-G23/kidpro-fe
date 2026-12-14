@@ -128,7 +128,7 @@ export const StudentAnalyticsPage: React.FC = () => {
         <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-              Tỷ Lệ Duy Trì (Retention)
+              Tỷ Lệ Duy Trì
             </span>
             <span className="text-2xl font-extrabold text-[#275A4E] tracking-tight mt-1 block">
               {summary?.retentionRate !== undefined ? `${summary.retentionRate}%` : (students.length > 0 ? `${((students.filter(s => s.status === 'ACTIVE').length / students.length) * 100).toFixed(1)}%` : '0%')}

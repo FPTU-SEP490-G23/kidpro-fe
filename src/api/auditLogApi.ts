@@ -47,11 +47,20 @@ export const auditLogApi = {
     try {
       const params = new URLSearchParams();
       if (filter?.action && filter.action !== 'ALL') params.append('action', filter.action);
+      // NFR-32: bộ lọc "Bảng tác động" được gửi lên server
+      if (filter?.tableName && filter.tableName !== 'ALL') params.append('tableName', filter.tableName);
       if (filter?.keyword) params.append('search', filter.keyword);
       if (filter?.fromDate) params.append('fromDate', filter.fromDate);
       if (filter?.toDate) params.append('toDate', filter.toDate);
+      // Phân trang ở server (page của UI bắt đầu từ 1, API bắt đầu từ 0).
+      // Server luôn phân trang; muốn lấy đủ bản ghi phải dùng exportAuditLogs (bắt buộc nhập lại mật khẩu).
+      params.append('page', String((filter?.page || 1) - 1));
+      params.append('size', String(filter?.size || 10));
 
       const res: any = await axiosClient.get(`/audit-logs?${params.toString()}`);
+      if (res && !Array.isArray(res) && Array.isArray(res.content)) {
+        return { data: res.content.map(mapToAuditLogEntry), total: Number(res.totalElements) || 0 };
+      }
       const rawList = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
 
       const mapped: AuditLogEntry[] = rawList.map(mapToAuditLogEntry);
@@ -72,6 +81,30 @@ export const auditLogApi = {
     } catch (err) {
       console.warn('Lỗi gọi API getAuditLogById:', err);
       return null;
+    }
+  },
+
+  // NFR-19: xuất toàn bộ nhật ký khớp bộ lọc. Server kiểm tra mật khẩu hiện tại trước khi trả dữ liệu.
+  // Sai mật khẩu → 403 MSG-055 (trả về null); lỗi mạng / máy chủ thì throw để UI báo lỗi kết nối.
+  async exportAuditLogs(password: string, filter?: AuditLogFilter, includeData = false): Promise<AuditLogEntry[] | null> {
+    try {
+      // NFR-29: CSV chỉ cần 10 cột -> không yêu cầu old/new data (giảm từ ~13 MB xuống vài trăm KB)
+      const res: any = await axiosClient.post('/audit-logs/export', {
+        password,
+        includeData,
+        tableName: filter?.tableName && filter.tableName !== 'ALL' ? filter.tableName : undefined,
+        search: filter?.keyword || undefined,
+        action: filter?.action && filter.action !== 'ALL' ? filter.action : undefined,
+        fromDate: filter?.fromDate || undefined,
+        toDate: filter?.toDate || undefined,
+      });
+      const rawList = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+      return rawList.map(mapToAuditLogEntry);
+    } catch (err: any) {
+      const status = err?.response?.status ?? err?.status;
+      const code = err?.response?.data?.code ?? err?.code;
+      if (status === 403 || status === 400 || code === 'MSG-055') return null;
+      throw err;
     }
   },
 

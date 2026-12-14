@@ -79,7 +79,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
     e.preventDefault();
 
     if (isForbiddenForBgh) {
-      toast.error('Ban Giám Hiệu không có quyền chỉnh sửa tài khoản Quản trị viên hệ thống (Super Admin).');
+      toast.error('Ban Giám Hiệu không có quyền chỉnh sửa tài khoản Quản trị viên hệ thống.');
       return;
     }
 
@@ -146,7 +146,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
         {isForbiddenForBgh && (
           <div className="mx-6 mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs font-semibold text-rose-700">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>Tài khoản này thuộc Quản trị viên hệ thống (Super Admin). Ban Giám Hiệu chỉ có thể xem, không có quyền chỉnh sửa.</span>
+            <span>Tài khoản này thuộc Quản trị viên hệ thống. Ban Giám Hiệu chỉ có thể xem, không có quyền chỉnh sửa.</span>
           </div>
         )}
 

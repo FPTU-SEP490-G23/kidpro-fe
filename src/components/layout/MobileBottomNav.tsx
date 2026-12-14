@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserRole } from '../../types/auth.types';
+import { canAccessPath } from '../../config/routeAccess';
 import {
   Home,
   MessageSquare,
@@ -66,7 +67,7 @@ const getRoleBottomNav = (role?: UserRole | null): BottomNavItem[] => {
     case 'GIAO_VU':
       return [
         { name: 'Học vụ', path: '/academic', icon: GraduationCap },
-        { name: 'Điểm danh', path: '/attendance', icon: ClipboardCheck },
+        { name: 'Học sinh', path: '/academic/students', icon: Baby },
         { name: 'Biến động HS', path: '/academic/student-analytics', icon: Users },
         { name: 'Bản tin', path: '/announcements', icon: Megaphone },
         { name: 'Tài khoản', path: '/profile', icon: UserCheck },
@@ -75,16 +76,16 @@ const getRoleBottomNav = (role?: UserRole | null): BottomNavItem[] => {
     case 'BGH':
       return [
         { name: 'Điều hành', path: '/executive-dashboard', icon: LineChart },
-        { name: 'Học vụ', path: '/academic', icon: GraduationCap },
-        { name: 'Tài chính', path: '/finance', icon: Receipt },
-        { name: 'Điểm danh', path: '/attendance', icon: ClipboardCheck },
-        { name: 'Bản tin', path: '/announcements', icon: Megaphone },
+        { name: 'Học vụ', path: '/bgh/academic-approvals', icon: GraduationCap },
+        { name: 'Tài chính', path: '/bgh/finance-hub', icon: Receipt },
+        { name: 'Bán trú', path: '/bgh/childcare-hub', icon: HeartPulse },
+        { name: 'Bản tin', path: '/bgh/communications', icon: Megaphone },
       ];
 
     case 'SYSTEM_ADMIN':
       return [
         { name: 'Trường học', path: '/admin/schools', icon: School },
-        { name: 'RBAC', path: '/admin/users-rbac', icon: ShieldCheck },
+        { name: 'Phân quyền', path: '/admin/users-rbac', icon: ShieldCheck },
         { name: 'Tích hợp', path: '/admin/integrations', icon: Cable },
         { name: 'Giám sát', path: '/admin/system-health', icon: Activity },
       ];
@@ -100,7 +101,8 @@ const getRoleBottomNav = (role?: UserRole | null): BottomNavItem[] => {
 
 export const MobileBottomNav: React.FC = () => {
   const { role } = useAuth();
-  const navItems = getRoleBottomNav(role);
+  // Chỉ hiển thị mục mà vai trò được phép mở (cùng quy tắc với ProtectedRoute trong App.tsx) – tránh dẫn tới trang 403.
+  const navItems = getRoleBottomNav(role).filter((item) => canAccessPath(role, item.path));
 
   return (
     <nav

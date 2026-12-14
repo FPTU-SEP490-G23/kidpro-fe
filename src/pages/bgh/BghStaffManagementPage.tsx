@@ -832,7 +832,7 @@ export const BghStaffManagementPage: React.FC = () => {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Mỗi nhân sự bắt buộc gắn với tối thiểu 01 vai trò chức năng hợp lệ theo quy tắc <strong>BR-009</strong>. Thao tác sẽ được lưu vào Audit Log.
+              Mỗi nhân sự bắt buộc gắn với tối thiểu 01 vai trò chức năng hợp lệ theo quy tắc <strong>BR-009</strong>. Thao tác sẽ được lưu vào nhật ký an ninh.
             </p>
 
             <div className="space-y-2">

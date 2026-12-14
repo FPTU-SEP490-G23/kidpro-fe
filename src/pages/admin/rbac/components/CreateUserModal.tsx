@@ -62,7 +62,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
   const onSubmit = async (values: CreateUserAccountFormValues) => {
     // Chặn nếu BGH cố tạo Super Admin
     if (isBgh && values.role === 'SYSTEM_ADMIN') {
-      toast.error('Ban Giám Hiệu không có quyền tạo tài khoản Quản trị viên hệ thống (Super Admin).');
+      toast.error('Ban Giám Hiệu không có quyền tạo tài khoản Quản trị viên hệ thống.');
       return;
     }
 
@@ -114,7 +114,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-800">Thêm Tài khoản Nhân sự Mới</h2>
-              <p className="text-xs text-slate-500">Cấp tài khoản và vai trò RBAC cho cán bộ trường</p>
+              <p className="text-xs text-slate-500">Cấp tài khoản và vai trò phân quyền cho cán bộ trường</p>
             </div>
           </div>
           <button
@@ -223,7 +223,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
             </div>
             {isBgh && (
               <p className="text-[11px] text-amber-600 font-medium">
-                * Ban Giám Hiệu chỉ được cấp tài khoản nhân sự & phụ huynh, không có quyền tạo tài khoản Quản trị viên hệ thống (Super Admin).
+                * Ban Giám Hiệu chỉ được cấp tài khoản nhân sự & phụ huynh, không có quyền tạo tài khoản Quản trị viên hệ thống.
               </p>
             )}
           </div>

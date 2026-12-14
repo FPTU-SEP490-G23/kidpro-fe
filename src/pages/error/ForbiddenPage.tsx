@@ -19,14 +19,14 @@ export const ForbiddenPage: React.FC = () => {
         <span className="font-bold text-slate-700">
           {role ? getRoleDisplayName(role) : 'Khách'}
         </span>{' '}
-        không có quyền truy cập vào phân hệ này theo phân quyền RBAC của KIDPRO.
+        không có quyền truy cập vào phân hệ này theo phân quyền của KIDPRO.
       </p>
       <button
         onClick={() => navigate('/dashboard')}
         className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-100 hover:bg-indigo-700 transition"
       >
         <Home className="h-4 w-4" />
-        <span>Về trang chủ Dashboard</span>
+        <span>Về trang chủ</span>
       </button>
     </div>
   );

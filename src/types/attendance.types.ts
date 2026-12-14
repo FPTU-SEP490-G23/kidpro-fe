@@ -166,7 +166,8 @@ export type MoetAttendanceSymbol =
   | 'p' // Nghỉ học có phép
   | 'k' // Nghỉ học không phép
   | 'a' // Có ăn bán trú
-  | '/'; // Gạch chéo chưa nhập học (trẻ vào giữa tháng)
+  | '/' // Gạch chéo chưa nhập học (trẻ vào giữa tháng)
+  | '-'; // Chưa có dữ liệu điểm danh (ngày chưa chốt sổ / ngày tương lai)
 
 export interface MoetStudentAttendanceRow {
   studentId: string;

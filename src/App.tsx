@@ -47,6 +47,7 @@ import BghBusManagementPage from './pages/bgh/BghBusManagementPage';
 import { CameraDiagnosticPage } from './pages/diag/CameraDiagnosticPage';
 import { PwaInstallBanner } from './components/pwa/PwaInstallBanner';
 import { PwaUpdatePrompt } from './components/pwa/PwaUpdatePrompt';
+import { OfflineBanner } from './components/common/OfflineBanner';
 
 // Teacher Mobile Routes
 import { TeacherShell } from './pages/teacher/TeacherShell';
@@ -71,6 +72,7 @@ const RoleBasedRedirect: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
+      <OfflineBanner />
       <PwaUpdatePrompt />
       <PwaInstallBanner />
       <Routes>

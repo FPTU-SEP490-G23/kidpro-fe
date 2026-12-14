@@ -40,7 +40,7 @@ export const NAVIGATION_GROUPS: NavGroup[] = [
     items: [
       {
         id: 'admin-schools',
-        title: 'Quản Trị Trường Học (Tenants)',
+        title: 'Quản Trị Trường Học',
         path: '/admin/schools',
         icon: 'Building2',
         roles: ['SYSTEM_ADMIN'],
@@ -48,7 +48,7 @@ export const NAVIGATION_GROUPS: NavGroup[] = [
       },
       {
         id: 'admin-rbac',
-        title: 'Quản Trị Tài Khoản & Phân Quyền (Super Admin)',
+        title: 'Quản Trị Tài Khoản & Phân Quyền',
         path: '/admin/users-rbac',
         icon: 'ShieldCheck',
         roles: ['SYSTEM_ADMIN'],
@@ -64,7 +64,7 @@ export const NAVIGATION_GROUPS: NavGroup[] = [
       },
       {
         id: 'admin-health',
-        title: 'Giám Sát Sức Khỏe & Uptime',
+        title: 'Giám Sát Sức Khỏe Hệ Thống',
         path: '/admin/system-health',
         icon: 'Activity',
         roles: ['SYSTEM_ADMIN'],
@@ -509,7 +509,7 @@ export const NAVIGATION_GROUPS: NavGroup[] = [
       },
       {
         id: 'kt-portions',
-        title: 'Dashboard Khóa Số Suất Ăn 08:30',
+        title: 'Bảng Khóa Số Suất Ăn 08:30',
         path: '/kitchen?tab=portions',
         icon: 'Clock',
         badgeKey: 'pendingMeals',

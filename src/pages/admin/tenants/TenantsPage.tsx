@@ -77,7 +77,7 @@ export const TenantsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-800 flex items-center gap-2.5">
             <School className="w-7 h-7 text-[#275A4E]" />
-            <span>Quản lý Trường học & Multi-Tenant</span>
+            <span>Quản lý Trường học & Phân vùng dữ liệu</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Khởi tạo phân vùng cơ sở mới, cấu hình gói bản quyền và kiểm soát hoạt động chi nhánh

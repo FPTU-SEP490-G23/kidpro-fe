@@ -122,14 +122,14 @@ export const StatusBanner: React.FC<StatusBannerProps> = ({
                 </p>
               ) : (
                 <p className="text-xs text-slate-600 mt-1">
-                  Đảm bảo cam kết SLA Uptime 99.9% cho toàn bộ phân hệ Điểm danh Kiosk, Báo bếp, Cổng thanh toán và Mobile Parent App.
+                  Đảm bảo cam kết thời gian hoạt động 99.9% cho toàn bộ phân hệ Điểm danh Kiosk, Báo bếp, Cổng thanh toán và ứng dụng Phụ huynh.
                 </p>
               )}
 
               {/* Các thẻ chỉ số nhanh */}
               <div className="flex flex-wrap items-center gap-4 mt-3 pt-3 border-t border-slate-200/60 text-xs">
                 <div>
-                  <span className="text-slate-400">Độ sẵn sàng (Uptime):</span>{' '}
+                  <span className="text-slate-400">Độ sẵn sàng:</span>{' '}
                   <span className="font-bold text-[#275A4E]">{uptimePercentage}%</span>
                 </div>
                 <div className="h-3 w-px bg-slate-300"></div>

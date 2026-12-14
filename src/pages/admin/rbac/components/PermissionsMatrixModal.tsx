@@ -172,7 +172,7 @@ export const PermissionsMatrixModal: React.FC<PermissionsMatrixModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-slate-800">
-                  Ma Trận Phân Quyền Vai Trò (RBAC Matrix)
+                  Ma Trận Phân Quyền Vai Trò
                 </h2>
                 <span
                   className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-md border ${getRoleBadgeColor(
@@ -203,7 +203,7 @@ export const PermissionsMatrixModal: React.FC<PermissionsMatrixModalProps> = ({
           <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs flex items-center gap-2 font-medium">
             <Lock className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              <strong>Bảo vệ Cấp cao:</strong> Toàn bộ quyền hạn của Super Admin được khóa cố định, không thể chỉnh sửa hoặc thu hồi.
+              <strong>Bảo vệ Cấp cao:</strong> Toàn bộ quyền hạn của Quản trị viên hệ thống được khóa cố định, không thể chỉnh sửa hoặc thu hồi.
             </span>
           </div>
         )}

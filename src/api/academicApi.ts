@@ -172,6 +172,10 @@ export const academicApi = {
   getMoetAttendanceReport: (params: { classId: string; month: number; year: number; academicYearId?: string }) => {
     return axiosClient.get<any>('/academic/reports/attendance-moet', { params });
   },
+  // Điểm danh đã lưu của một lớp trong một ngày (GET /api/attendance?classId=&date=)
+  getClassAttendanceByDate: (params: { classId: string; date: string }, signal?: AbortSignal) => {
+    return axiosClient.get<any>('/attendance', { params, signal });
+  },
   exportMoetAttendanceExcel: (params: { classId: string; month: number; year: number }) => {
     return axiosClient.get('/academic/reports/attendance-moet/export/excel', { params, responseType: 'blob' });
   },

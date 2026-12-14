@@ -74,13 +74,13 @@ export const HealthMonitoringPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#1E4D40] text-xs font-bold border border-emerald-300">
-              Infrastructure Monitoring
+              Giám sát hạ tầng
             </span>
             <span className="text-xs text-slate-400">|</span>
-            <span className="text-xs font-semibold text-slate-500">Uptime & Latency Real-time</span>
+            <span className="text-xs font-semibold text-slate-500">Thời gian hoạt động & độ trễ theo thời gian thực</span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 mt-1">
-            Giám Sát Sức Khỏe & Uptime Nền Tảng
+            Giám Sát Sức Khỏe & Thời Gian Hoạt Động Hệ Thống
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Theo dõi tình trạng máy chủ, độ sẵn sàng (uptime 99.9%), cơ sở dữ liệu 7 schemas, Redis và các dịch vụ nền tảng

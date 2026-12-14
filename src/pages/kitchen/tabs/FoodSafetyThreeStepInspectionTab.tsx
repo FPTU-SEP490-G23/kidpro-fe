@@ -30,6 +30,7 @@ import { openKitchenEvidence, uploadKitchenEvidence } from '../../../api/kitchen
 import { useFoodInspectionSteps } from '../../../hooks/useFoodInspectionSteps';
 import { DigitalSignaturePad } from '../../../components/common/DigitalSignaturePad';
 import { toLocalDateStr } from '../../../utils/dateUtils';
+import { useAuth } from '../../../contexts/AuthContext';
 
 const MSG_112 = 'Lưu sổ kiểm thực 3 bước và lưu mẫu thành công.';
 const MSG_113 = 'Nguyên liệu nhập thiếu hóa đơn/ảnh chứng từ hoặc không đạt cảm quan tươi sống.';
@@ -69,6 +70,8 @@ export interface FoodSafetyThreeStepInspectionTabProps {
 export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspectionTabProps> = ({
   initialDate
 }) => {
+  const { user } = useAuth();
+  const chefSignerName = user?.fullName?.trim() || 'Bếp trưởng';
   const [selectedDate, setSelectedDate] = useState<string>(
     initialDate || toLocalDateStr()
   );
@@ -1327,7 +1330,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
               <div className="w-full">
                 <DigitalSignaturePad
                   signerTitle="Bếp Trưởng"
-                  signerName="Cô Bếp Trưởng (Demo)"
+                  signerName={chefSignerName}
                   savedSignature={localLog.step3ChefSignature}
                   onSave={(signature) => setLocalLog({ ...localLog, step3ChefSignature: signature })}
                 />
@@ -1346,7 +1349,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
             <div className="p-3 bg-slate-50 rounded-xl text-[11px] text-slate-500 flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[#275A4E] shrink-0" />
               <span>
-                Người lưu được xác định từ tài khoản đăng nhập: <strong>Cô Bếp Trưởng (Demo)</strong>. Tất cả hình ảnh và chữ ký điện tử được tải tự động lên dịch vụ đám mây Cloudinary bảo mật theo chuẩn an toàn ATTP.
+                Người lưu được xác định từ tài khoản đăng nhập: <strong>{chefSignerName}</strong>. Tất cả hình ảnh và chữ ký điện tử được tải tự động lên dịch vụ đám mây Cloudinary bảo mật theo chuẩn an toàn ATTP.
               </span>
             </div>
 

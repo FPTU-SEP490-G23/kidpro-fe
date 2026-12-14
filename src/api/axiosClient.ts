@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { supabase } from '../config/supabase';
+import { notifyGlobal, NETWORK_MESSAGES } from '../utils/globalNotifier';
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
 
@@ -68,47 +69,36 @@ axiosClient.interceptors.response.use(
     if (error.response?.data) {
       sanitizeResponsePayload(error.response.data);
     }
-    if (error.response?.status === 401) {
-      console.warn('⚠️ Backend Spring Boot trả về 401 Unauthorized.');
 
-      const originalRequest = error.config as any;
-      // Khôi phục phiên tối đa 1 lần duy nhất (có cờ _retry để ngăn chặn hoàn toàn vòng lặp vô tận)
-      if (originalRequest && !originalRequest._retry) {
-        originalRequest._retry = true;
-        const role = localStorage.getItem('userRole');
-        if (role === 'PHU_HUYNH' && !window.location.pathname.includes('/login')) {
-          try {
-            const resp = await axios.post(`${baseURL}/auth/login`, {
-              email: 'nguyenvanhung.b1@kidpro.test',
-              password: '123456',
-            });
-            if (resp.data?.token) {
-              const newToken = resp.data.token;
-              localStorage.setItem('accessToken', newToken);
-              localStorage.setItem('kidpro_token', newToken);
-              axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
-              originalRequest.headers = originalRequest.headers || {};
-              originalRequest.headers.Authorization = `Bearer ${newToken}`;
-              return axiosClient(originalRequest);
-            }
-          } catch {
-            // Ngừng retry nếu login thất bại
-          }
-        }
+    // No response at all: offline, DNS/CORS failure or timeout (NFR-16).
+    // Cancelled requests (AbortController / unmount) are intentional and stay silent.
+    if (!error.response && !axios.isCancel(error) && error.code !== 'ERR_CANCELED') {
+      const isTimeout =
+        error.code === 'ETIMEDOUT' ||
+        (error.code === 'ECONNABORTED' && /timeout/i.test(error.message || ''));
+      // ECONNABORTED without "timeout" = request aborted by the browser (e.g. page unload): stay silent
+      const isBrowserAbort = error.code === 'ECONNABORTED' && !isTimeout;
+      if (isTimeout) {
+        notifyGlobal(NETWORK_MESSAGES.timeout, 'error');
+      } else if (!isBrowserAbort) {
+        notifyGlobal(NETWORK_MESSAGES.offline, 'error');
       }
+    }
 
-      // Kiểm tra xem có phiên thật không
-      const hasToken = localStorage.getItem('accessToken') || localStorage.getItem('kidpro_token');
-      const localUser = localStorage.getItem('kidpro_user');
-
-      // Chỉ chuyển về login nếu thực sự không có phiên đăng nhập nào
-      if (!hasToken && !localUser) {
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('userRole');
-        localStorage.removeItem('userId');
-        localStorage.removeItem('kidpro_token');
-        localStorage.removeItem('kidpro_user');
-        if (window.location.pathname !== '/login') {
+    // Backend overload protection returns 503 with a ready-to-show message
+    if (error.response?.status === 503) {
+      notifyGlobal(error.response.data?.message || NETWORK_MESSAGES.busy, 'warning');
+    }
+    if (error.response?.status === 401) {
+      // Phiên hết hạn / token không hợp lệ: xóa phiên và quay về trang đăng nhập (CL-09).
+      // Không đăng nhập ngầm bằng tài khoản khác (DEF-ST54-11, DEF-ST54-12).
+      const requestUrl = String(error.config?.url || '');
+      const isLoginCall = requestUrl.includes('/auth/login');
+      if (!isLoginCall) {
+        ['accessToken', 'kidpro_token', 'kidpro_user', 'userRole', 'userId', 'userEmail', 'userFullName']
+          .forEach((k) => localStorage.removeItem(k));
+        delete axios.defaults.headers.common['Authorization'];
+        if (!window.location.pathname.startsWith('/login')) {
           window.location.href = '/login?expired=true';
         }
       }

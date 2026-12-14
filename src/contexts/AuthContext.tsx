@@ -150,56 +150,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('Backend Google Auth sync failed, using session metadata:', err);
     }
 
-    // Fallback: Tự động cấp phiên hợp lệ với Spring Boot BE theo fallbackRole để tránh bị lỗi 401
-    const fallbackRole = email.endsWith('@kidpro.edu.vn') ? 'BGH' : 'PHU_HUYNH';
+    // Backend không xác nhận được tài khoản Google (chưa đăng ký hoặc lỗi kết nối):
+    // KHÔNG cấp phiên thay thế bằng tài khoản demo (DEF-ST54-12). Hủy phiên và quay về trang đăng nhập.
     try {
-      const demoAccount = fallbackRole === 'PHU_HUYNH'
-        ? await login('nguyenvanhung.b1@kidpro.test', '123456')
-        : await login('hieutruong@kidpro.edu.vn', 'password123');
-
-      const appUser: User = {
-        id: String(demoAccount.userId),
-        email: email || demoAccount.email,
-        fullName: fullName || demoAccount.fullName || 'Phụ Huynh Học Sinh',
-        avatarUrl,
-        role: fallbackRole as UserRole,
-        status: 'ACTIVE',
-        schoolId: demoAccount.schoolId,
-        schoolCode: demoAccount.schoolCode,
-        schoolName: demoAccount.schoolName,
-      };
-
-      setUser(appUser);
-      setToken(demoAccount.token);
-      setRole(fallbackRole as UserRole);
-      localStorage.setItem('accessToken', demoAccount.token);
-      localStorage.setItem('kidpro_token', demoAccount.token);
-      localStorage.setItem('kidpro_user', JSON.stringify(appUser));
-      localStorage.setItem('userRole', fallbackRole);
-      localStorage.setItem('userId', String(demoAccount.userId));
-      localStorage.setItem('userEmail', appUser.email);
-      localStorage.setItem('userFullName', appUser.fullName);
-      axios.defaults.headers.common['Authorization'] = `Bearer ${demoAccount.token}`;
-      return;
+      if (isSupabaseConfigured) {
+        await supabase.auth.signOut();
+      }
     } catch {
-      // Fallback tối thiểu nếu Backend tắt
+      // bỏ qua lỗi đăng xuất Supabase
     }
-
-    const appUser: User = {
-      id: sbUser.id,
-      email,
-      fullName,
-      avatarUrl,
-      role: fallbackRole as UserRole,
-      status: 'ACTIVE',
-    };
-
-    setUser(appUser);
-    setToken(session.access_token);
-    setRole(fallbackRole as UserRole);
-    localStorage.setItem('userRole', fallbackRole);
-    localStorage.setItem('kidpro_token', session.access_token);
-    localStorage.setItem('kidpro_user', JSON.stringify(appUser));
+    setUser(null);
+    setToken(null);
+    setRole(null);
+    ['accessToken', 'kidpro_token', 'kidpro_user', 'userRole', 'userId', 'userEmail', 'userFullName']
+      .forEach((k) => localStorage.removeItem(k));
+    delete axios.defaults.headers.common['Authorization'];
+    if (!window.location.pathname.startsWith('/login')) {
+      window.location.href = '/login';
+    }
   };
 
   // Chuyển đổi vai trò linh hoạt cho tài khoản đang đăng nhập
@@ -214,42 +182,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return updated;
     });
 
-    // Đồng bộ token Spring Boot tương ứng với vai trò mới để API không bị 401
-    try {
-      if (cleanRole === 'PHU_HUYNH') {
-        const parentAuth = await login('nguyenvanhung.b1@kidpro.test', '123456');
-        setToken(parentAuth.token);
-        localStorage.setItem('accessToken', parentAuth.token);
-        localStorage.setItem('kidpro_token', parentAuth.token);
-        axios.defaults.headers.common['Authorization'] = `Bearer ${parentAuth.token}`;
-      } else if (cleanRole === 'GIAO_VIEN') {
-        const teacherAuth = await login('giaovien@kidpro.edu.vn', 'password123');
-        setToken(teacherAuth.token);
-        localStorage.setItem('accessToken', teacherAuth.token);
-        localStorage.setItem('kidpro_token', teacherAuth.token);
-        axios.defaults.headers.common['Authorization'] = `Bearer ${teacherAuth.token}`;
-      } else if (cleanRole === 'BGH') {
-        const bghAuth = await login('hieutruong@kidpro.edu.vn', 'password123');
-        setToken(bghAuth.token);
-        localStorage.setItem('accessToken', bghAuth.token);
-        localStorage.setItem('kidpro_token', bghAuth.token);
-        axios.defaults.headers.common['Authorization'] = `Bearer ${bghAuth.token}`;
-      } else if (cleanRole === 'BEP') {
-        const bepAuth = await login('bep@kidpro.edu.vn', 'password123');
-        setToken(bepAuth.token);
-        localStorage.setItem('accessToken', bepAuth.token);
-        localStorage.setItem('kidpro_token', bepAuth.token);
-        axios.defaults.headers.common['Authorization'] = `Bearer ${bepAuth.token}`;
-      } else if (cleanRole === 'KE_TOAN') {
-        const ktAuth = await login('ketoan@kidpro.edu.vn', 'password123');
-        setToken(ktAuth.token);
-        localStorage.setItem('accessToken', ktAuth.token);
-        localStorage.setItem('kidpro_token', ktAuth.token);
-        axios.defaults.headers.common['Authorization'] = `Bearer ${ktAuth.token}`;
-      }
-    } catch (e) {
-      console.warn('Switch role token sync notice:', e);
-    }
+    // Chỉ đổi giao diện theo vai trò; không đăng nhập ngầm bằng tài khoản demo (DEF-ST54-12).
+    // Quyền gọi API vẫn theo token của tài khoản đang đăng nhập.
   };
 
   // 1. Đăng nhập qua Supabase Google OAuth

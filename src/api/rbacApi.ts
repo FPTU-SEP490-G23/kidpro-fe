@@ -143,7 +143,7 @@ export const SYSTEM_PERMISSION_MODULES: PermissionModule[] = [
       {
         id: 'feat_rbac_matrix',
         code: 'RBAC_PERMISSIONS',
-        name: 'Cấu hình ma trận phân quyền RBAC',
+        name: 'Cấu hình ma trận phân quyền',
         availableActions: ['VIEW', 'CREATE', 'EDIT'],
       },
     ],
@@ -154,7 +154,7 @@ export const SYSTEM_PERMISSION_MODULES: PermissionModule[] = [
 const INITIAL_USERS: UserAccount[] = [
   {
     id: 'usr_001',
-    fullName: 'Lê Minh Tuấn (Super Admin)',
+    fullName: 'Lê Minh Tuấn',
     email: 'admin.system@kidpro.edu.vn',
     phone: '0988111222',
     tenantId: 'tnt_001',

@@ -1,4 +1,5 @@
 import axiosClient from './axiosClient';
+import { normalizeRole } from '../utils/formatters';
 
 export interface AppNotification {
   notificationId: number;
@@ -342,7 +343,7 @@ export const getRoleDefaultNotifications = (role?: string | null): AppNotificati
     },
     {
       notificationId: 404,
-      title: 'Rà soát tài khoản và phân quyền người dùng (RBAC)',
+      title: 'Rà soát tài khoản và phân quyền người dùng',
       body: 'Ghi nhận phân quyền chính xác cho các nhóm vai trò BGH, Giáo vụ, Kế toán, Bếp và Giáo viên chủ nhiệm theo ma trận an ninh.',
       isRead: true,
       createdAt: formatTime(720),
@@ -409,8 +410,10 @@ export const notificationApi = {
         };
       });
 
-      // Tự động đối soát bổ sung tệp đính kèm từ thông báo bản tin toàn trường nếu có
-      try {
+      // Tự động đối soát bổ sung tệp đính kèm từ thông báo bản tin toàn trường nếu có.
+      // API /bgh/announcements chỉ dành cho BGH / Quản trị (SecurityConfig: /api/bgh/**) – vai trò khác bỏ qua để tránh lỗi 403.
+      const normalizedRole = role ? normalizeRole(role) : null;
+      if (normalizedRole === 'BGH' || normalizedRole === 'SYSTEM_ADMIN') try {
         const annRes: any = await axiosClient.get('/bgh/announcements');
         const annList = Array.isArray(annRes)
           ? annRes

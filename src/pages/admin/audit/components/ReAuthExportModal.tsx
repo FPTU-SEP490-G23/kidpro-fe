@@ -12,12 +12,15 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { auditLogApi } from '../../../../api/auditLogApi';
-import { AuditLogEntry } from '../../../../types/auditLog.types';
+import { AuditLogEntry, AuditLogFilter } from '../../../../types/auditLog.types';
 
 interface ReAuthExportModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Không còn dùng để xuất (server trả dữ liệu sau khi xác thực lại); giữ để không đổi cách trang gọi modal. */
   logs: AuditLogEntry[];
+  /** Bộ lọc hiện tại: nếu có, sau khi xác thực lại sẽ tải đủ mọi bản ghi khớp bộ lọc (không chỉ trang đang xem). */
+  filter?: AuditLogFilter;
   onSuccess: (message: string) => void;
   onError: (error: string) => void;
 }
@@ -25,7 +28,7 @@ interface ReAuthExportModalProps {
 export const ReAuthExportModal: React.FC<ReAuthExportModalProps> = ({
   isOpen,
   onClose,
-  logs,
+  filter,
   onSuccess,
   onError,
 }) => {
@@ -47,10 +50,10 @@ export const ReAuthExportModal: React.FC<ReAuthExportModalProps> = ({
     setAuthError(null);
 
     try {
-      // Gọi API reauthenticate
-      const isValid = await auditLogApi.reauthenticate(password);
+      // NFR-19: server xác thực lại mật khẩu và trả toàn bộ bản ghi khớp bộ lọc trong cùng một lời gọi
+      const exported = await auditLogApi.exportAuditLogs(password, filter, exportFormat === 'json');
 
-      if (!isValid) {
+      if (exported === null) {
         const msg = 'MSG-055: Xác thực danh tính thất bại. Đã hủy bỏ thao tác xuất nhật ký an ninh.';
         setAuthError(msg);
         onError(msg);
@@ -58,6 +61,8 @@ export const ReAuthExportModal: React.FC<ReAuthExportModalProps> = ({
         setLoading(false);
         return;
       }
+
+      const logs: AuditLogEntry[] = exported;
 
       // Tạo dữ liệu xuất
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -252,7 +257,7 @@ export const ReAuthExportModal: React.FC<ReAuthExportModalProps> = ({
               ) : (
                 <>
                   <Download className="w-4 h-4 text-[#78C2AD]" />
-                  <span>Xác Thực & Tải Xuống ({logs.length} bản ghi)</span>
+                  <span>Xác Thực & Tải Xuống ({filter ? "theo bộ lọc" : "toàn bộ bản ghi"})</span>
                 </>
               )}
             </button>

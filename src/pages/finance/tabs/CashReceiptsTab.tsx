@@ -639,6 +639,11 @@ export const CashReceiptsTab: React.FC = () => {
                             Đã nộp: {formatCurrency(inv.paidAmount || 0)}
                           </span>
                         </div>
+                      ) : inv.status === 'DRAFT' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                          <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
+                          Chờ duyệt
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-50 text-slate-700 border border-slate-200">
                           <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
@@ -662,6 +667,10 @@ export const CashReceiptsTab: React.FC = () => {
                             )}
                             In biên lai
                           </button>
+                        ) : inv.status === 'DRAFT' ? (
+                          <span className="text-xs font-medium text-slate-400" title="Hóa đơn chưa được BGH phê duyệt và phát hành">
+                            Chưa phát hành
+                          </span>
                         ) : (
                           <button
                             onClick={() => openCashPayModal(inv)}

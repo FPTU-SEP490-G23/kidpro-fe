@@ -20,6 +20,7 @@ import { AuditLogDetailModal } from './components/AuditLogDetailModal';
 import { ReAuthExportModal } from './components/ReAuthExportModal';
 import { auditLogApi } from '../../../api/auditLogApi';
 import { AuditLogEntry, AuditLogFilter, AuditAction } from '../../../types/auditLog.types';
+import { ResponsiveTableContainer } from '../../../components/common/ResponsiveTableContainer';
 
 export const AuditLogsPage: React.FC = () => {
   const [filter, setFilter] = useState<AuditLogFilter>({
@@ -95,11 +96,11 @@ export const AuditLogsPage: React.FC = () => {
       'UPDATE_STAFF_ROLE': { label: 'Đổi vai trò', color: 'bg-purple-100 text-purple-800', border: 'border-purple-300' },
       'PUBLISH_ANNOUNCEMENT': { label: 'Đăng thông báo', color: 'bg-indigo-100 text-indigo-800', border: 'border-indigo-300' },
       'EXPORT_DEVELOPMENT_REPORT': { label: 'Xuất báo cáo', color: 'bg-cyan-100 text-cyan-800', border: 'border-cyan-300' },
-      'CREATE': { label: 'CREATE', color: 'bg-emerald-100 text-emerald-800', border: 'border-emerald-300' },
-      'UPDATE': { label: 'UPDATE', color: 'bg-amber-100 text-[#1E4D40]', border: 'border-amber-300' },
-      'DELETE': { label: 'DELETE', color: 'bg-red-100 text-red-700', border: 'border-red-300' },
-      'LOGIN': { label: 'LOGIN', color: 'bg-blue-100 text-blue-700', border: 'border-blue-300' },
-      'VERIFY': { label: 'VERIFY', color: 'bg-teal-100 text-teal-800', border: 'border-teal-300' },
+      'CREATE': { label: 'Thêm mới', color: 'bg-emerald-100 text-emerald-800', border: 'border-emerald-300' },
+      'UPDATE': { label: 'Cập nhật', color: 'bg-amber-100 text-[#1E4D40]', border: 'border-amber-300' },
+      'DELETE': { label: 'Xóa', color: 'bg-red-100 text-red-700', border: 'border-red-300' },
+      'LOGIN': { label: 'Đăng nhập', color: 'bg-blue-100 text-blue-700', border: 'border-blue-300' },
+      'VERIFY': { label: 'Xác minh', color: 'bg-teal-100 text-teal-800', border: 'border-teal-300' },
     };
 
     if (ACTION_MAP[act]) {
@@ -131,7 +132,7 @@ export const AuditLogsPage: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-0 sm:p-2 lg:p-6 max-w-7xl mx-auto space-y-6 min-w-0 w-full">
       {/* Toast Alert */}
       {toastMessage && (
         <div
@@ -164,7 +165,7 @@ export const AuditLogsPage: React.FC = () => {
       {/* Toolbar & Filter */}
       <AuditLogToolbar
         filter={filter}
-        onFilterChange={setFilter}
+        onFilterChange={(f) => setFilter({ ...f, page: 1 })}
         onOpenExportModal={() => setIsExportOpen(true)}
         isDateOver90Days={isDateOver90Days}
       />
@@ -230,8 +231,8 @@ export const AuditLogsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Content Table */}
-        <div className="overflow-x-auto">
+        {/* Content Table: scrolls horizontally on tablet widths (NFR-21) */}
+        <ResponsiveTableContainer label="Bảng nhật ký kiểm toán (cuộn ngang để xem thêm cột)">
           {isLoading ? (
             <div className="p-12 text-center text-slate-400">
               <RefreshCw className="w-8 h-8 animate-spin mx-auto text-[#275A4E] mb-2" />
@@ -251,7 +252,7 @@ export const AuditLogsPage: React.FC = () => {
               </p>
             </div>
           ) : (
-            <table className="w-full text-xs text-left">
+            <table className="w-full min-w-[900px] text-xs text-left">
               <thead className="bg-slate-100/80 text-slate-600 font-semibold border-b border-slate-200 uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="py-3 px-4">Mốc Thời Gian</th>
@@ -336,7 +337,7 @@ export const AuditLogsPage: React.FC = () => {
               </tbody>
             </table>
           )}
-        </div>
+        </ResponsiveTableContainer>
 
         {/* Pagination Footer */}
         <div className="p-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs bg-slate-50/50">
@@ -345,7 +346,7 @@ export const AuditLogsPage: React.FC = () => {
             <span className="font-bold text-slate-700">{total}</span> bản ghi kiểm toán
           </span>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={currentPage <= 1}
@@ -380,6 +381,7 @@ export const AuditLogsPage: React.FC = () => {
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
         logs={logs}
+        filter={filter}
         onSuccess={(msg) => showToast('success', msg)}
         onError={(err) => showToast('error', err)}
       />

@@ -159,10 +159,40 @@ export const SidebarNavigation: React.FC = () => {
   // 4. Badge đếm sự kiện khẩn thời gian thực
   const badges = getDefaultBadgeCounts();
 
-  // Lưu trạng thái collapse vào LocalStorage
+  // Tablet widths (768-1023px): start with the compact 80px rail so the content
+  // column keeps enough room for tables and toolbars (NFR-21). The user can still expand it.
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+  );
+
   useEffect(() => {
+    const mql = window.matchMedia('(max-width: 1023px)');
+    const apply = (narrow: boolean) => {
+      setIsNarrowViewport(narrow);
+      if (narrow) {
+        setIsCollapsed(true);
+      } else {
+        // Back on desktop: restore the user's saved preference
+        try {
+          const saved = localStorage.getItem('kidpro_sidebar_collapsed');
+          setIsCollapsed(saved ? JSON.parse(saved) : false);
+        } catch {
+          setIsCollapsed(false);
+        }
+      }
+    };
+    apply(mql.matches);
+    const onChange = (e: MediaQueryListEvent) => apply(e.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  // Lưu trạng thái collapse vào LocalStorage (only the user's desktop preference;
+  // the automatic tablet collapse must not overwrite it)
+  useEffect(() => {
+    if (isNarrowViewport) return;
     localStorage.setItem('kidpro_sidebar_collapsed', JSON.stringify(isCollapsed));
-  }, [isCollapsed]);
+  }, [isCollapsed, isNarrowViewport]);
 
   const toggleSidebar = () => {
     setIsCollapsed((prev) => !prev);
@@ -263,7 +293,7 @@ export const SidebarNavigation: React.FC = () => {
                 <>
                   <div className="flex items-center justify-between gap-1 mb-1">
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                      Phân hệ RBAC
+                      Phân hệ phân quyền
                     </span>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${getRoleBadgeColor(
