@@ -11,7 +11,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { DismissalPickupTab } from '../attendance/tabs/DismissalPickupTab';
-import { LatePickupTrackingTab } from '../attendance/tabs/LatePickupTrackingTab';
+import { TeacherLateCareRegistrationTab } from '../attendance/tabs/TeacherLateCareRegistrationTab';
 import { StrangerAlertHandlingTab } from '../attendance/tabs/StrangerAlertHandlingTab';
 
 export const TeacherDismissalPage: React.FC = () => {
@@ -79,7 +79,7 @@ export const TeacherDismissalPage: React.FC = () => {
       {/* Nội dung tab */}
       <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs">
         {activeTab === 'pickup' && <DismissalPickupTab />}
-        {activeTab === 'late' && <LatePickupTrackingTab />}
+        {activeTab === 'late' && <TeacherLateCareRegistrationTab />}
         {activeTab === 'security' && <StrangerAlertHandlingTab />}
       </div>
     </div>

@@ -16,7 +16,7 @@ import { GateAiAttendanceTab } from './tabs/GateAiAttendanceTab';
 import { ManualAttendanceTab } from './tabs/ManualAttendanceTab';
 import { DismissalPickupTab } from './tabs/DismissalPickupTab';
 import { StrangerAlertHandlingTab } from './tabs/StrangerAlertHandlingTab';
-import { LatePickupTrackingTab } from './tabs/LatePickupTrackingTab';
+import { TeacherLateCareRegistrationTab } from './tabs/TeacherLateCareRegistrationTab';
 import { LeaveRequestReviewTab } from './tabs/LeaveRequestReviewTab';
 import { BusAttendanceTab } from './tabs/BusAttendanceTab';
 import { ClassroomEquipmentIncidentTab } from './tabs/ClassroomEquipmentIncidentTab';
@@ -175,7 +175,7 @@ export const AttendancePage: React.FC = () => {
           {activeTab === 'equipment-incidents' && <ClassroomEquipmentIncidentTab />}
           {activeTab === 'teacher-chat' && <TeacherChatTab />}
           {activeTab === 'stranger-security' && <StrangerAlertHandlingTab />}
-          {activeTab === 'late-pickup' && <LatePickupTrackingTab />}
+          {activeTab === 'late-pickup' && <TeacherLateCareRegistrationTab />}
           {activeTab === 'leave-requests' && <LeaveRequestReviewTab />}
         </ErrorBoundary>
       </div>

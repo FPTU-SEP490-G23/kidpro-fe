@@ -190,7 +190,7 @@ export const DismissalPickupTab: React.FC = () => {
         formData.append('photo', blob, 'pickup_webcam.jpg');
 
         try {
-          const targetClassId = selectedClassId !== 'ALL' ? selectedClassId : (classes[0]?.id || 'class-mam-1');
+          const targetClassId = selectedClassId !== 'ALL' ? selectedClassId : null;
           const res = await attendanceApi.recognizePickupFace(targetClassId, formData, false);
           
           if (res && res.matched) {
@@ -226,7 +226,7 @@ export const DismissalPickupTab: React.FC = () => {
             });
           } else {
             setIsSecurityAlertActive(true);
-            setSecurityAlertDetails('Phát hiện người đón không khớp với bất kỳ phụ huynh/người giám hộ nào đã đăng ký trong lớp học này!');
+            setSecurityAlertDetails('Phát hiện người đón không khớp với bất kỳ phụ huynh/người giám hộ nào đã đăng ký trong phạm vi đón muộn đang quét!');
             setToastMessage({
               type: 'error',
               text: 'CẢNH BÁO: Không nhận diện được người đón hợp lệ trong cơ sở dữ liệu!',
@@ -255,7 +255,7 @@ export const DismissalPickupTab: React.FC = () => {
         formData.append('photo', file);
 
         try {
-          const targetClassId = selectedClassId !== 'ALL' ? selectedClassId : (classes[0]?.id || 'class-mam-1');
+          const targetClassId = selectedClassId !== 'ALL' ? selectedClassId : null;
           const res = await attendanceApi.recognizePickupFace(targetClassId, formData, false);
           if (res && res.matched) {
             if (soundEnabled) playDismissalAlertChime();

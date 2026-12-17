@@ -76,6 +76,16 @@ export const attendanceApi = {
     return axiosClient.get<any[]>('/admin/late-pickup-rules');
   },
 
+  // Danh sách đón muộn toàn trường; truyền classId để lọc theo một lớp
+  getLatePickups: (classId?: string, date?: string) => {
+    return axiosClient.get<any[]>('/attendance/late-pickups', {
+      params: {
+        ...(classId ? { classId } : {}),
+        ...(date ? { date } : {})
+      }
+    });
+  },
+
   // Phê duyệt / Từ chối đơn xin nghỉ học của phụ huynh
   reviewLeaveRequest: (id: string, data: { status: 'APPROVED' | 'REJECTED'; reviewNotes?: string; mealRefundApplied?: boolean }) => {
     return axiosClient.put<LeaveRequest>(`/parents/leave-requests/${id}`, data);
@@ -105,7 +115,15 @@ export const attendanceApi = {
   // NHẬN DIỆN KHUÔN MẶT BẰNG CAMERA TRỰC TIẾP CỦA MÁY TÍNH
   // ==========================================
   // 1. Quét mặt phụ huynh khi đón trẻ (Teacher Pickup Face Verification)
-  recognizePickupFace: async (classId: string, formData: FormData, autoCheckout: boolean = true) => {
+  recognizePickupFace: async (classId: string | null, formData: FormData, autoCheckout: boolean = true) => {
+    if (!classId || classId === 'ALL') {
+      const resp = await axiosClient.post<any>(
+        `/teachers/pickup/late-pickups/face-recognize-pickup?autoCheckout=${autoCheckout}`,
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      return resp.data;
+    }
     const resp = await axiosClient.post<any>(
       `/teachers/classes/${classId}/face-recognize-pickup?autoCheckout=${autoCheckout}`,
       formData,

@@ -52,6 +52,22 @@ export const lateCareApi = {
     return response?.data ?? response;
   },
 
+  submitTeacherRequests: async (studentIds: string[], requestDates: string[], note?: string): Promise<LateCareRequest[]> => {
+    const response: any = await axiosClient.post('/teachers/late-care/requests', {
+      studentIds,
+      requestDates,
+      note,
+    });
+    return response?.data ?? response ?? [];
+  },
+
+  getMyTeacherRequests: async (date?: string): Promise<LateCareRequest[]> => {
+    const response: any = await axiosClient.get('/teachers/late-care/requests', {
+      params: date ? { date } : {},
+    });
+    return response?.data ?? response ?? [];
+  },
+
   getPendingRequests: async (fromDate: string, toDate: string): Promise<LateCareRequest[]> => {
     const response: any = await axiosClient.get('/late-care/requests', {
       params: { fromDate, toDate },

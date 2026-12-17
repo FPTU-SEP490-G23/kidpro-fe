@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { attendanceApi } from '../../../api/attendanceApi';
 import { academicApi } from '../../../api/academicApi';
-import { supabase } from '../../../config/supabase';
 import { Student } from '../../../types/classroom.types';
 import { LatePickupFeeRule, LatePickupStudent } from '../../../types/attendance.types';
 
@@ -106,6 +105,38 @@ export const LatePickupTrackingTab: React.FC = () => {
         // ignore
       }
       return [];
+    }
+  });
+
+  // 3. Fetch Late Pickup records from the whole school
+  useQuery<LatePickupStudent[]>({
+    queryKey: ['late-pickups-school'],
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const res: any = await attendanceApi.getLatePickups();
+      const payload = Array.isArray(res) ? res : (res?.data || []);
+      const list: any[] = Array.isArray(payload) ? payload : (payload?.data || []);
+
+      const mapped = list.map((item: any) => ({
+        id: item.studentId,
+        studentId: item.studentId,
+        studentName: item.studentName,
+        studentCode: item.studentCode || '',
+        className: item.className || '',
+        avatarUrl: item.studentPhotoUrl,
+        parentName: item.parentName || 'Chưa cập nhật',
+        parentPhone: item.parentPhone || '',
+        checkInTime: '',
+        scheduledCutoffTime: '17:30',
+        actualPickupTime: item.pickupTime,
+        lateMinutes: Number(item.lateMinutes || 0),
+        calculatedFee: Number(item.feeAmount || 0),
+        isFeeWaived: false,
+        status: item.status === 'PICKED_UP' ? 'PICKED_UP' : 'WAITING'
+      })) as LatePickupStudent[];
+
+      setLateStudents(mapped);
+      return mapped;
     }
   });
 
@@ -379,9 +410,11 @@ export const LatePickupTrackingTab: React.FC = () => {
               className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#78C2AD]"
             >
               <option value="ALL">Tất cả các lớp</option>
-              <option value="Mầm 1">Lớp Mầm 1</option>
-              <option value="Nhà trẻ 1">Lớp Nhà trẻ 1</option>
-              <option value="Chồi 2">Lớp Chồi 2</option>
+              {Array.from(new Set(lateStudents.map((student) => student.className).filter(Boolean)))
+                .sort((a, b) => a.localeCompare(b, 'vi'))
+                .map((className) => (
+                  <option key={className} value={className}>Lớp {className}</option>
+                ))}
             </select>
           </div>
 
