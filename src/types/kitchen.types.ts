@@ -288,12 +288,10 @@ export interface ThreeStepFoodSafetyInspectionLog {
   inspectionDate: string; // YYYY-MM-DD
   step1Completed: boolean;
   step1Time: string; // "06:30 AM"
-  step1ChefSignature?: string;
   rawMaterials: RawMaterialInspectionItem[];
 
   step2Completed: boolean;
   step2Time: string; // "10:30 AM"
-  step2ChefSignature?: string;
   cookingTemperatures: CookingTemperatureInspectionItem[];
   hygieneChecklist: {
     protectiveClothing: boolean; // Trang phục bảo hộ (mũ, khẩu trang, tạp dề)
@@ -303,8 +301,6 @@ export interface ThreeStepFoodSafetyInspectionLog {
 
   step3Completed: boolean;
   step3Time: string; // "11:15 AM"
-  step3ChefSignature?: string;
-  step3PrincipalSignature?: string; // Ban Giám Hiệu ký kép (Bắt buộc)
   retentionSamples: FoodRetentionSampleDetailItem[];
 
   overallStatus: 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED_INCIDENT';

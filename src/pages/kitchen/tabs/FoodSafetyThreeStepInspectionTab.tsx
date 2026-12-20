@@ -28,9 +28,7 @@ import {
 import kitchenApi from '../../../api/kitchenApi';
 import { openKitchenEvidence, uploadKitchenEvidence } from '../../../api/kitchenEvidenceApi';
 import { useFoodInspectionSteps } from '../../../hooks/useFoodInspectionSteps';
-import { DigitalSignaturePad } from '../../../components/common/DigitalSignaturePad';
 import { toLocalDateStr } from '../../../utils/dateUtils';
-import { useAuth } from '../../../contexts/AuthContext';
 
 const MSG_112 = 'Lưu sổ kiểm thực 3 bước và lưu mẫu thành công.';
 const MSG_113 = 'Nguyên liệu nhập thiếu hóa đơn/ảnh chứng từ hoặc không đạt cảm quan tươi sống.';
@@ -43,11 +41,9 @@ const createInitialInspectionLog = (date: string): ThreeStepFoodSafetyInspection
   inspectionDate: date,
   step1Completed: false,
   step1Time: '06:30 AM',
-  step1ChefSignature: undefined,
   rawMaterials: [],
   step2Completed: false,
   step2Time: '10:30 AM',
-  step2ChefSignature: undefined,
   cookingTemperatures: [],
   hygieneChecklist: {
     protectiveClothing: false,
@@ -56,8 +52,6 @@ const createInitialInspectionLog = (date: string): ThreeStepFoodSafetyInspection
   },
   step3Completed: false,
   step3Time: '11:15 AM',
-  step3ChefSignature: undefined,
-  step3PrincipalSignature: undefined,
   retentionSamples: [],
   overallStatus: 'IN_PROGRESS',
   rejectionIncidentReported: false,
@@ -70,8 +64,6 @@ export interface FoodSafetyThreeStepInspectionTabProps {
 export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspectionTabProps> = ({
   initialDate
 }) => {
-  const { user } = useAuth();
-  const chefSignerName = user?.fullName?.trim() || 'Bếp trưởng';
   const [selectedDate, setSelectedDate] = useState<string>(
     initialDate || toLocalDateStr()
   );
@@ -95,14 +87,9 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
   } = useQuery<ThreeStepFoodSafetyInspectionLog>({
     queryKey: ['food-inspection-log', selectedDate],
     queryFn: async () => {
-      try {
-        const res: any = await kitchenApi.getThreeStepInspectionLog(selectedDate);
-        const data = res?.data ?? res;
-        return (data && (data.inspectionDate || data.logId)) ? data : createInitialInspectionLog(selectedDate);
-      } catch (e) {
-        console.warn('Failed to fetch food inspection log:', e);
-        return createInitialInspectionLog(selectedDate);
-      }
+      const res: any = await kitchenApi.getThreeStepInspectionLog(selectedDate);
+      const data = res?.data ?? res;
+      return (data && (data.inspectionDate || data.logId)) ? data : createInitialInspectionLog(selectedDate);
     },
     retry: false
   });
@@ -337,15 +324,6 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
       return;
     }
 
-    if (!localLog.step1ChefSignature) {
-      setToastMessage({
-        type: 'warning',
-        text: 'Vui lòng ký xác nhận điện tử Bước 1 của Bếp trưởng trước khi hoàn tất.',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
-      return;
-    }
-
     const updated: ThreeStepFoodSafetyInspectionLog = {
       ...localLog,
       step1Completed: true,
@@ -355,7 +333,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
         setLocalLog(updated);
         setToastMessage({
           type: 'success',
-          text: 'Đã hoàn thành và ký số Bước 1: Kiểm tra nhập nguyên liệu (06:30 AM)',
+          text: 'Đã hoàn thành Bước 1: Kiểm tra nhập nguyên liệu (06:30 AM)',
         });
         setTimeout(() => setToastMessage(null), 4000);
       },
@@ -388,15 +366,6 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
       return;
     }
 
-    if (!localLog.step2ChefSignature) {
-      setToastMessage({
-        type: 'warning',
-        text: 'Vui lòng ký xác nhận điện tử Bước 2 của Bếp trưởng trước khi hoàn tất.',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
-      return;
-    }
-
     const updated: ThreeStepFoodSafetyInspectionLog = {
       ...localLog,
       step2Completed: true,
@@ -406,7 +375,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
         setLocalLog(updated);
         setToastMessage({
           type: 'success',
-          text: 'Đã hoàn thành và ký số Bước 2: Kiểm tra chế biến & nhiệt độ tâm món (10:30 AM)',
+          text: 'Đã hoàn thành Bước 2: Kiểm tra chế biến & nhiệt độ tâm món (10:30 AM)',
         });
         setTimeout(() => setToastMessage(null), 4000);
       },
@@ -440,15 +409,6 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
       setToastMessage({
         type: 'error',
         text: `${MSG_114}`,
-      });
-      setTimeout(() => setToastMessage(null), 6000);
-      return;
-    }
-
-    if (!localLog.step3ChefSignature) {
-      setToastMessage({
-        type: 'warning',
-        text: 'Vui lòng ký xác nhận điện tử Bước 3 của Bếp trưởng trước khi hoàn tất.',
       });
       setTimeout(() => setToastMessage(null), 6000);
       return;
@@ -543,7 +503,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
             ? inspectionLogError.message
             : 'Lỗi không xác định.'}
           <p className="mt-1 text-xs">
-            Dữ liệu đang nhập chỉ là bản nháp trong phiên này; schema hiện tại chưa có API lưu đầy đủ thông tin 3 bước.
+            Không thể tải sổ kiểm thực hiện tại. Vui lòng thử lại sau khi kết nối được khôi phục.
           </p>
         </div>
       )}
@@ -556,7 +516,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
             <span>Sổ Kiểm Thực 3 Bước & Lưu Mẫu 24H (QĐ 1246/QĐ-BYT)</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Quy trình kiểm soát an toàn thực phẩm 3 bước tuần tự theo khung giờ của Bộ Y Tế kèm chữ ký kép điện tử
+            Quy trình kiểm soát an toàn thực phẩm 3 bước tuần tự theo khung giờ của Bộ Y Tế
           </p>
         </div>
 
@@ -609,11 +569,11 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
             <div className="mt-2 text-[11px] font-bold">
               {localLog.step1Completed ? (
                 <span className="text-emerald-700 flex items-center gap-1">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Đã ký duyệt Bước 1
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Đã hoàn thành Bước 1
                 </span>
               ) : (
                 <span className="text-amber-600 flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" /> Chờ Bếp trưởng ký xác nhận
+                  <Clock className="h-3.5 w-3.5" /> Chưa hoàn thành
                 </span>
               )}
             </div>
@@ -647,7 +607,7 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
             <div className="mt-2 text-[11px] font-bold">
               {localLog.step2Completed ? (
                 <span className="text-emerald-700 flex items-center gap-1">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Đã ký duyệt Bước 2
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Đã hoàn thành Bước 2
                 </span>
               ) : (
                 <span className="text-amber-600 flex items-center gap-1">
@@ -681,15 +641,15 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
                 11:15 AM
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1">Nếm cảm quan, dán tem niêm phong lưu hũ ≥ 100g, tủ 2-8°C & Ký kép</p>
+            <p className="text-xs text-slate-500 mt-1">Nếm cảm quan, dán tem niêm phong lưu hũ ≥ 100g, tủ 2-8°C</p>
             <div className="mt-2 text-[11px] font-bold">
               {localLog.step3Completed ? (
                 <span className="text-emerald-700 flex items-center gap-1">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Hoàn tất chữ ký kép Bếp & BGH
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Đã hoàn tất lưu mẫu
                 </span>
               ) : (
                 <span className="text-rose-600 flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" /> Yêu cầu chữ ký kép Bếp & BGH
+                  <Clock className="h-3.5 w-3.5" /> Chưa hoàn tất lưu mẫu
                 </span>
               )}
             </div>
@@ -816,28 +776,16 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
               </table>
             </div>
 
-            {/* Chữ ký số Bước 1 */}
-            <div className="pt-4 border-t flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div className="w-full max-w-sm">
-                <DigitalSignaturePad
-                  signerTitle="Bếp Trưởng"
-                  signerName="Nguyễn Văn Tuấn"
-                  savedSignature={localLog.step1ChefSignature}
-                  onSave={(signature) => setLocalLog({ ...localLog, step1ChefSignature: signature })}
-                />
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleSaveStep1}
-                  disabled={saveInspectionMutation.isPending || isInspectionLogLoading || isInspectionLogError}
-                  className="px-6 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white shadow-xs transition min-h-[44px] cursor-pointer flex items-center gap-1.5"
-                >
-                  <Check className="h-4 w-4" />
-                  <span>Hoàn Tất & Lưu Bước 1 (06:30 AM)</span>
-                </button>
-              </div>
+            <div className="flex justify-end pt-4 border-t">
+              <button
+                type="button"
+                onClick={handleSaveStep1}
+                disabled={saveInspectionMutation.isPending || isInspectionLogLoading || isInspectionLogError}
+                className="px-6 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white shadow-xs transition min-h-[44px] cursor-pointer flex items-center gap-1.5"
+              >
+                <Check className="h-4 w-4" />
+                <span>Hoàn Tất & Lưu Bước 1 (06:30 AM)</span>
+              </button>
             </div>
           </div>
         </div>
@@ -997,28 +945,16 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
               </div>
             </div>
 
-            {/* Chữ ký số Bước 2 */}
-            <div className="pt-4 border-t flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div className="w-full max-w-sm">
-                <DigitalSignaturePad
-                  signerTitle="Bếp Trưởng"
-                  signerName="Nguyễn Văn Tuấn"
-                  savedSignature={localLog.step2ChefSignature}
-                  onSave={(signature) => setLocalLog({ ...localLog, step2ChefSignature: signature })}
-                />
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleSaveStep2}
-                  disabled={saveInspectionMutation.isPending || isInspectionLogLoading || isInspectionLogError}
-                  className="px-6 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white shadow-xs transition min-h-[44px] cursor-pointer flex items-center gap-1.5"
-                >
-                  <Check className="h-4 w-4" />
-                  <span>Hoàn Tất & Lưu Bước 2 (10:30 AM)</span>
-                </button>
-              </div>
+            <div className="flex justify-end pt-4 border-t">
+              <button
+                type="button"
+                onClick={handleSaveStep2}
+                disabled={saveInspectionMutation.isPending || isInspectionLogLoading || isInspectionLogError}
+                className="px-6 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-[#275A4E] hover:bg-[#1E4D40] text-white shadow-xs transition min-h-[44px] cursor-pointer flex items-center gap-1.5"
+              >
+                <Check className="h-4 w-4" />
+                <span>Hoàn Tất & Lưu Bước 2 (10:30 AM)</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1325,34 +1261,6 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
               </div>
             </div>
 
-            {/* Chữ ký Bếp trưởng và Hiệu trưởng (Cloudinary) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
-              <div className="w-full">
-                <DigitalSignaturePad
-                  signerTitle="Bếp Trưởng"
-                  signerName={chefSignerName}
-                  savedSignature={localLog.step3ChefSignature}
-                  onSave={(signature) => setLocalLog({ ...localLog, step3ChefSignature: signature })}
-                />
-              </div>
-
-              <div className="w-full">
-                <DigitalSignaturePad
-                  signerTitle="Ban Giám Hiệu / Kiểm Thực"
-                  signerName="Hiệu Trưởng Nhà Trường"
-                  savedSignature={localLog.step3PrincipalSignature}
-                  onSave={(signature) => setLocalLog({ ...localLog, step3PrincipalSignature: signature })}
-                />
-              </div>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl text-[11px] text-slate-500 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#275A4E] shrink-0" />
-              <span>
-                Người lưu được xác định từ tài khoản đăng nhập: <strong>{chefSignerName}</strong>. Tất cả hình ảnh và chữ ký điện tử được tải tự động lên dịch vụ đám mây Cloudinary bảo mật theo chuẩn an toàn ATTP.
-              </span>
-            </div>
-
             {/* Hoàn tất lưu mẫu 3 bước */}
             <div className="flex justify-end pt-3 border-t border-slate-100">
               <button
@@ -1655,25 +1563,6 @@ export const FoodSafetyThreeStepInspectionTab: React.FC<FoodSafetyThreeStepInspe
                 </div>
               </div>
 
-              {/* Chữ ký đại diện */}
-              <div className="pt-3 grid grid-cols-2 text-center text-xs font-semibold">
-                <div>
-                  <div>BẾP TRƯỞNG</div>
-                  <div className="text-[10px] text-slate-400 mt-1">(Đã ký số điện tử)</div>
-                  {localLog.step3ChefSignature && (
-                    <img src={localLog.step3ChefSignature} alt="Ký Bếp Trưởng" className="h-14 mx-auto mt-1" />
-                  )}
-                  <div className="mt-1 font-bold text-slate-700">Nguyễn Văn Tuấn</div>
-                </div>
-                <div>
-                  <div>ĐẠI DIỆN BAN GIÁM HIỆU</div>
-                  <div className="text-[10px] text-slate-400 mt-1">(Đã ký số điện tử)</div>
-                  {localLog.step3PrincipalSignature && (
-                    <img src={localLog.step3PrincipalSignature} alt="Ký BGH" className="h-14 mx-auto mt-1" />
-                  )}
-                  <div className="mt-1 font-bold text-slate-700">Trần Thị Mai</div>
-                </div>
-              </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-3 border-t">
