@@ -20,9 +20,10 @@ export interface LateCareWeekSchedule {
 
 export interface LateCareRequest {
   requestId: number;
-  studentId: string;
-  studentName: string;
-  studentCode: string;
+  requestType?: 'TEACHER_DUTY' | 'STUDENT_CARE';
+  studentId?: string | null;
+  studentName?: string | null;
+  studentCode?: string | null;
   className?: string | null;
   teacherName: string;
   requestDate: string;
@@ -52,10 +53,9 @@ export const lateCareApi = {
     return response?.data ?? response;
   },
 
-  submitTeacherRequests: async (studentIds: string[], requestDates: string[], note?: string): Promise<LateCareRequest[]> => {
+  submitTeacherDutyRequest: async (requestDate: string, note?: string): Promise<LateCareRequest[]> => {
     const response: any = await axiosClient.post('/teachers/late-care/requests', {
-      studentIds,
-      requestDates,
+      requestDate,
       note,
     });
     return response?.data ?? response ?? [];

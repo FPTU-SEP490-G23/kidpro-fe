@@ -84,7 +84,10 @@ export const LateCareAssignmentTab: React.FC = () => {
       });
       setRejectingRequestId(null);
       setReviewNote('');
-      await queryClient.invalidateQueries({ queryKey: ['late-care-requests', weekStartDate] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['late-care-requests', weekStartDate] }),
+        queryClient.invalidateQueries({ queryKey: ['late-care-week'] }),
+      ]);
     },
     onError: (error: any) => setMessage({
       type: 'error',
@@ -187,7 +190,7 @@ export const LateCareAssignmentTab: React.FC = () => {
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
               <ClipboardList className="h-5 w-5 text-emerald-700" />
-              Đơn đăng ký đón muộn
+              Đơn đăng ký trông muộn
             </h2>
             <p className="mt-1 text-sm text-slate-600">Xem và xử lý đơn trong tuần đang chọn.</p>
           </div>
@@ -218,9 +221,15 @@ export const LateCareAssignmentTab: React.FC = () => {
               <article key={request.requestId} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div>
-                    <p className="font-bold text-slate-900">{request.studentName}</p>
+                    <p className="font-bold text-slate-900">
+                      {request.studentName
+                        ? `Đăng ký trông muộn cho ${request.studentName}`
+                        : `Xin trực trông muộn: ${request.teacherName}`}
+                    </p>
                     <p className="mt-1 text-sm text-slate-600">
-                      {request.className || 'Chưa xếp lớp'} · {request.requestDate} · GV: {request.teacherName}
+                      {request.studentName && `${request.className || 'Chưa xếp lớp'} · `}
+                      {request.requestDate}
+                      {request.studentName && ` · GV đăng ký: ${request.teacherName}`}
                     </p>
                     {request.note && <p className="mt-2 text-sm text-slate-700">Ghi chú: {request.note}</p>}
                   </div>
