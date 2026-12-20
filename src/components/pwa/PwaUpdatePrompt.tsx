@@ -7,6 +7,7 @@ export const PwaUpdatePrompt: React.FC = () => {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
+    immediate: true,
     onRegistered(r) {
       console.log('SW Registered:', r);
     },
